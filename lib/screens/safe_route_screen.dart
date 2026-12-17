@@ -336,30 +336,36 @@ class _RouteBody extends StatelessWidget {
                       ),
                     ),
                     if (searchResults.isNotEmpty)
-                      Container(
-                        constraints: const BoxConstraints(maxHeight: 180),
-                        margin: const EdgeInsets.only(top: 5),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF10232A),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: const Color(0xFF24434A)),
-                        ),
-                        child: ListView.separated(
-                          shrinkWrap: true,
-                          itemCount: searchResults.length,
-                          separatorBuilder: (_, _) => const Divider(height: 1),
-                          itemBuilder: (context, index) {
-                            final place = searchResults[index];
-                            return ListTile(
-                              dense: true,
-                              leading: const Icon(
-                                Icons.location_on_outlined,
-                                color: Color(0xFF55E0C1),
-                              ),
-                              title: Text(place.label),
-                              onTap: () => onDestinationSelected(place),
-                            );
-                          },
+                      Material(
+                        color: const Color(0xFF10232A),
+                        borderRadius: BorderRadius.circular(14),
+                        clipBehavior: Clip.antiAlias,
+                        child: Container(
+                          constraints: const BoxConstraints(maxHeight: 180),
+                          margin: const EdgeInsets.only(top: 5),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: const Color(0xFF24434A)),
+                          ),
+                          child: ListView.separated(
+                            shrinkWrap: true,
+                            itemCount: searchResults.length,
+                            separatorBuilder: (_, _) =>
+                                const Divider(height: 1),
+                            itemBuilder: (context, index) {
+                              final place = searchResults[index];
+                              return ListTile(
+                                dense: true,
+                                tileColor: const Color(0xFF10232A),
+                                leading: const Icon(
+                                  Icons.location_on_outlined,
+                                  color: Color(0xFF55E0C1),
+                                ),
+                                title: Text(place.label),
+                                onTap: () => onDestinationSelected(place),
+                              );
+                            },
+                          ),
                         ),
                       ),
                   ],
