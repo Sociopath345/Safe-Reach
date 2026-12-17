@@ -285,62 +285,72 @@ class _RouteBody extends StatelessWidget {
     final route = plan.primaryRoute;
     return Column(
       children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
-          child: Column(
+        Expanded(
+          child: Stack(
             children: <Widget>[
-              TextField(
-                controller: searchController,
-                onChanged: onSearchChanged,
-                textInputAction: TextInputAction.search,
-                decoration: InputDecoration(
-                  hintText: 'Search a destination in Yangon',
-                  prefixIcon: const Icon(Icons.search_rounded),
-                  suffixIcon: isSearching
-                      ? const Padding(
-                          padding: EdgeInsets.all(13),
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.place_outlined),
-                  filled: true,
-                  fillColor: const Color(0xFF10232A),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: BorderSide.none,
-                  ),
+              _MapPreview(plan: plan),
+              Positioned(
+                top: 12,
+                left: 14,
+                right: 14,
+                child: Column(
+                  children: <Widget>[
+                    TextField(
+                      controller: searchController,
+                      onChanged: onSearchChanged,
+                      textInputAction: TextInputAction.search,
+                      decoration: InputDecoration(
+                        hintText: 'Search a destination in Yangon',
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        suffixIcon: isSearching
+                            ? const Padding(
+                                padding: EdgeInsets.all(13),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.place_outlined),
+                        filled: true,
+                        fillColor: const Color(0xFF10232A),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+                    if (searchResults.isNotEmpty)
+                      Container(
+                        constraints: const BoxConstraints(maxHeight: 180),
+                        margin: const EdgeInsets.only(top: 5),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF10232A),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: const Color(0xFF24434A)),
+                        ),
+                        child: ListView.separated(
+                          shrinkWrap: true,
+                          itemCount: searchResults.length,
+                          separatorBuilder: (_, _) => const Divider(height: 1),
+                          itemBuilder: (context, index) {
+                            final place = searchResults[index];
+                            return ListTile(
+                              dense: true,
+                              leading: const Icon(
+                                Icons.location_on_outlined,
+                                color: Color(0xFF55E0C1),
+                              ),
+                              title: Text(place.label),
+                              onTap: () => onDestinationSelected(place),
+                            );
+                          },
+                        ),
+                      ),
+                  ],
                 ),
               ),
-              if (searchResults.isNotEmpty)
-                Container(
-                  constraints: const BoxConstraints(maxHeight: 150),
-                  margin: const EdgeInsets.only(top: 5),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF10232A),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFF24434A)),
-                  ),
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: searchResults.length,
-                    separatorBuilder: (_, _) => const Divider(height: 1),
-                    itemBuilder: (context, index) {
-                      final place = searchResults[index];
-                      return ListTile(
-                        dense: true,
-                        leading: const Icon(
-                          Icons.location_on_outlined,
-                          color: Color(0xFF55E0C1),
-                        ),
-                        title: Text(place.label),
-                        onTap: () => onDestinationSelected(place),
-                      );
-                    },
-                  ),
-                ),
             ],
           ),
         ),
-        Expanded(child: _MapPreview(plan: plan)),
         Container(
           width: double.infinity,
           padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
@@ -517,43 +527,71 @@ class _MapPreview extends StatelessWidget {
           ),
         )
         .toList(growable: false);
-    return MapLibreMap(
-      options: MapOptions(
-        style: MapStyle.url('https://tiles.openfreemap.org/styles/liberty'),
-        initCamera: CameraUpdate.position(
-          center: routePoints.first,
-          zoom: 12.5,
-        ),
-      ),
-      layers: <Layer>[
-        PolylineLayer(
-          polylines: <Feature<LineString>>[
-            Feature<LineString>(geometry: LineString.from(routePoints)),
+    return Stack(
+      children: <Widget>[
+        MapLibreMap(
+          options: MapOptions(
+            style: MapStyle.url('https://tiles.openfreemap.org/styles/liberty'),
+            initCamera: CameraUpdate.position(
+              center: routePoints.first,
+              zoom: 12.5,
+            ),
+          ),
+          layers: <Layer>[
+            if (!plan.isFallback)
+              PolylineLayer(
+                polylines: <Feature<LineString>>[
+                  Feature<LineString>(geometry: LineString.from(routePoints)),
+                ],
+                color: const .literal(Color(0xFF178C78)),
+                width: const .literal(6),
+              ),
+            CircleLayer(
+              points: <Feature<Point>>[
+                Feature<Point>(geometry: Point(routePoints.first)),
+                Feature<Point>(geometry: Point(routePoints.last)),
+              ],
+              color: const .literal(Color(0xFFFF6B6B)),
+              radius: const .literal(8),
+              strokeColor: const .literal(Colors.white),
+              strokeWidth: const .literal(2),
+            ),
+            CircleLayer(
+              points: safePoints,
+              color: const .literal(Color(0xFF55E0C1)),
+              radius: const .literal(7),
+              strokeColor: const .literal(Colors.white),
+              strokeWidth: const .literal(2),
+            ),
           ],
-          color: const .literal(Color(0xFF178C78)),
-          width: const .literal(6),
-        ),
-        CircleLayer(
-          points: <Feature<Point>>[
-            Feature<Point>(geometry: Point(routePoints.first)),
-            Feature<Point>(geometry: Point(routePoints.last)),
+          children: const <Widget>[
+            SourceAttribution(alignment: Alignment.bottomRight),
+            MapScalebar(alignment: Alignment.bottomLeft),
           ],
-          color: const .literal(Color(0xFFFF6B6B)),
-          radius: const .literal(8),
-          strokeColor: const .literal(Colors.white),
-          strokeWidth: const .literal(2),
         ),
-        CircleLayer(
-          points: safePoints,
-          color: const .literal(Color(0xFF55E0C1)),
-          radius: const .literal(7),
-          strokeColor: const .literal(Colors.white),
-          strokeWidth: const .literal(2),
-        ),
-      ],
-      children: const <Widget>[
-        SourceAttribution(alignment: Alignment.bottomRight),
-        MapScalebar(alignment: Alignment.bottomLeft),
+        if (plan.isFallback)
+          Positioned(
+            left: 18,
+            bottom: 16,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: const Color(0xDD10232A),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFF5A623)),
+              ),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Text(
+                  'Demo preview · live route not connected',
+                  style: TextStyle(
+                    color: Color(0xFFF5A623),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }
