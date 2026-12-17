@@ -625,9 +625,10 @@ class _MapPreviewState extends State<_MapPreview> {
         MapLibreMap(
           options: MapOptions(
             style: MapStyle.url('https://tiles.openfreemap.org/styles/liberty'),
-            initCamera: CameraUpdate.position(
-              center: routePoints.first,
-              zoom: 12.5,
+            initCamera: CameraUpdate.points(
+              routePoints,
+              padding: const EdgeInsets.fromLTRB(56, 120, 56, 90),
+              maxZoom: 14,
             ),
           ),
           layers: <Layer>[

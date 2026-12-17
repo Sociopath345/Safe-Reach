@@ -12,12 +12,19 @@ const port = Number(process.env.PORT || 8787);
 const geoapifyKey = process.env.GEOAPIFY_API_KEY;
 const sargalayKey = process.env.SARGALAY_API_KEY;
 const sargalayModel = process.env.SARGALAY_MODEL || 'deepseek/deepseek-v4-flash-0731';
+const configuredOrigin = process.env.SAFEREACH_ALLOWED_ORIGIN;
 const yangon = { minLat: 16.70, maxLat: 16.95, minLng: 96.05, maxLng: 96.25 };
 
 const json = (res, status, body) => {
+  const requestOrigin = res.req?.headers?.origin;
+  const isLocalFlutterOrigin = typeof requestOrigin === 'string' &&
+    (requestOrigin.startsWith('http://localhost:') || requestOrigin.startsWith('http://127.0.0.1:'));
+  const allowedOrigin = configuredOrigin || (isLocalFlutterOrigin ? requestOrigin : '');
   res.writeHead(status, {
     'content-type': 'application/json; charset=utf-8',
-    'access-control-allow-origin': '*',
+    ...(allowedOrigin ? { 'access-control-allow-origin': allowedOrigin, 'vary': 'Origin' } : {}),
+    'access-control-allow-methods': 'GET,POST,OPTIONS',
+    'access-control-allow-headers': 'content-type',
   });
   res.end(JSON.stringify(body));
 };
