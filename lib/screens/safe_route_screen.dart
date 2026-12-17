@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:maplibre/maplibre.dart';
 import 'package:speech_to_text/speech_to_text.dart';
@@ -34,6 +35,7 @@ class _SafeRouteScreenState extends State<SafeRouteScreen> {
   bool _isListening = false;
   bool _assistantBusy = false;
   String? _assistantMessage;
+  bool _isFollowingRoute = false;
   GeoPoint _destination = DemoRouteService.defaultDestination;
   RoutePlan? _plan;
   NightLightGrid? _nightGrid;
@@ -144,6 +146,15 @@ class _SafeRouteScreenState extends State<SafeRouteScreen> {
     }
   }
 
+  void _followSafestRoute() {
+    setState(() {
+      _isFollowingRoute = true;
+      _assistantMessage = _plan?.isFallback == true
+          ? 'Preview following is active. Connect the live route backend for turn-by-turn guidance.'
+          : 'Following the selected route. Keep SOS available if anything feels unsafe.';
+    });
+  }
+
   Future<void> _loadRoute() async {
     final destination = _destination;
     try {
@@ -246,6 +257,8 @@ class _SafeRouteScreenState extends State<SafeRouteScreen> {
               assistantBusy: _assistantBusy,
               assistantMessage: _assistantMessage,
               onVoicePressed: _toggleVoice,
+              isFollowingRoute: _isFollowingRoute,
+              onFollowRoute: _followSafestRoute,
             ),
     );
   }
@@ -265,6 +278,8 @@ class _RouteBody extends StatelessWidget {
     required this.assistantBusy,
     required this.assistantMessage,
     required this.onVoicePressed,
+    required this.isFollowingRoute,
+    required this.onFollowRoute,
   });
 
   final RoutePlan plan;
@@ -279,6 +294,8 @@ class _RouteBody extends StatelessWidget {
   final bool assistantBusy;
   final String? assistantMessage;
   final VoidCallback onVoicePressed;
+  final bool isFollowingRoute;
+  final VoidCallback onFollowRoute;
 
   @override
   Widget build(BuildContext context) {
@@ -471,9 +488,17 @@ class _RouteBody extends StatelessWidget {
                     Expanded(
                       flex: 2,
                       child: FilledButton.icon(
-                        onPressed: () {},
-                        icon: const Icon(Icons.shield_outlined),
-                        label: const Text('Follow safest route'),
+                        onPressed: isFollowingRoute ? null : onFollowRoute,
+                        icon: Icon(
+                          isFollowingRoute
+                              ? Icons.navigation_rounded
+                              : Icons.shield_outlined,
+                        ),
+                        label: Text(
+                          isFollowingRoute
+                              ? 'Following route'
+                              : 'Follow safest route',
+                        ),
                         style: FilledButton.styleFrom(
                           backgroundColor: const Color(0xFF178C78),
                         ),
@@ -504,13 +529,75 @@ class _RouteBody extends StatelessWidget {
   }
 }
 
-class _MapPreview extends StatelessWidget {
+class _MapPreview extends StatefulWidget {
   const _MapPreview({required this.plan});
 
   final RoutePlan plan;
 
   @override
+  State<_MapPreview> createState() => _MapPreviewState();
+}
+
+class _MapPreviewState extends State<_MapPreview> {
+  final StreamController<UserLocation> _locations =
+      StreamController<UserLocation>.broadcast();
+  bool _locating = false;
+  String? _locationMessage;
+
+  @override
+  void dispose() {
+    _locations.close();
+    super.dispose();
+  }
+
+  Future<void> _showUserLocation() async {
+    if (_locating) return;
+    setState(() {
+      _locating = true;
+      _locationMessage = null;
+    });
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        throw Exception('Turn on location services to find you.');
+      }
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        throw Exception('Location permission is unavailable.');
+      }
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
+      );
+      _locations.add(
+        UserLocation(
+          position: Geographic(lon: position.longitude, lat: position.latitude),
+          accuracy: position.accuracy,
+          heading: position.heading,
+          timestamp: position.timestamp,
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        setState(
+          () => _locationMessage = error.toString().replaceFirst(
+            'Exception: ',
+            '',
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final plan = widget.plan;
     final route = plan.primaryRoute;
     final routePoints = route.points
         .map((point) => Geographic(lon: point.longitude, lat: point.latitude))
@@ -564,11 +651,55 @@ class _MapPreview extends StatelessWidget {
               strokeWidth: const .literal(2),
             ),
           ],
-          children: const <Widget>[
+          children: <Widget>[
             SourceAttribution(alignment: Alignment.bottomRight),
             MapScalebar(alignment: Alignment.bottomLeft),
+            UserLocationLayer(
+              locations: _locations.stream,
+              tracking: UserLocationTracking.position,
+              trackingZoom: 16,
+            ),
           ],
         ),
+        Positioned(
+          bottom: 24,
+          right: 18,
+          child: FloatingActionButton.small(
+            heroTag: 'your-location',
+            onPressed: _locating ? null : _showUserLocation,
+            backgroundColor: const Color(0xFF10232A),
+            foregroundColor: const Color(0xFF55E0C1),
+            child: _locating
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.my_location_rounded),
+          ),
+        ),
+        if (_locationMessage != null)
+          Positioned(
+            bottom: 28,
+            left: 18,
+            right: 72,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: const Color(0xEE10232A),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(9),
+                child: Text(
+                  _locationMessage!,
+                  style: const TextStyle(
+                    color: Color(0xFFF5A623),
+                    fontSize: 11,
+                  ),
+                ),
+              ),
+            ),
+          ),
         if (plan.isFallback)
           Positioned(
             left: 18,

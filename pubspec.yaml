@@ -39,6 +39,7 @@ dependencies:
   maplibre: ^0.4.1
   speech_to_text: ^7.5.0
   flutter_tts: ^4.2.5
+  geolocator: ^14.2.0
 
 dev_dependencies:
   flutter_test:
