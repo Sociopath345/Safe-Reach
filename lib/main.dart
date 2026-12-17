@@ -75,6 +75,7 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
   late final bool _ownsOrchestrator;
   bool _quickActionsExpanded = false;
   bool _historyExpanded = false;
+  int _selectedTabIndex = 0;
 
   // Fake Call Escape state
   FakeCallerPreset _selectedCaller = FakeCallerPreset.dad;
@@ -171,8 +172,11 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                   const SizedBox(height: 16),
                   const Row(
                     children: <Widget>[
-                      Icon(Icons.phone_callback_rounded,
-                          color: _ocean, size: 20),
+                      Icon(
+                        Icons.phone_callback_rounded,
+                        color: _ocean,
+                        size: 20,
+                      ),
                       SizedBox(width: 9),
                       Text(
                         'AI Fake Call Escape',
@@ -250,9 +254,7 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                             selected: selected,
                             selectedColor: _teal.withValues(alpha: 0.25),
                             backgroundColor: _bgDeep,
-                            side: BorderSide(
-                              color: selected ? _teal : _border,
-                            ),
+                            side: BorderSide(color: selected ? _teal : _border),
                             labelStyle: TextStyle(
                               color: selected ? Colors.white : _textMuted,
                               fontWeight: FontWeight.w700,
@@ -311,8 +313,9 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
       builder: (BuildContext sheetContext) {
         final clips = _orchestrator.vaultClips;
         final syncState = _orchestrator.vaultOverallSyncState;
-        final syncColor =
-            syncState == EvidenceSyncState.synced ? _teal : _amber;
+        final syncColor = syncState == EvidenceSyncState.synced
+            ? _teal
+            : _amber;
 
         return Padding(
           padding: const EdgeInsets.fromLTRB(22, 14, 22, 26),
@@ -346,8 +349,10 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                     ),
                   ),
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: syncColor.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(999),
@@ -400,11 +405,18 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                       final isSynced =
                           clip.syncState == EvidenceSyncState.synced;
                       final badgeColor = isSynced ? _teal : _amber;
-                      final hh = clip.capturedAt.hour.toString().padLeft(2, '0');
-                      final mm =
-                          clip.capturedAt.minute.toString().padLeft(2, '0');
-                      final ss =
-                          clip.capturedAt.second.toString().padLeft(2, '0');
+                      final hh = clip.capturedAt.hour.toString().padLeft(
+                        2,
+                        '0',
+                      );
+                      final mm = clip.capturedAt.minute.toString().padLeft(
+                        2,
+                        '0',
+                      );
+                      final ss = clip.capturedAt.second.toString().padLeft(
+                        2,
+                        '0',
+                      );
                       return Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
@@ -418,10 +430,11 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                               width: 34,
                               height: 34,
                               decoration: BoxDecoration(
-                                color: (clip.type == EvidenceClipType.audio
-                                        ? _crimson
-                                        : _ocean)
-                                    .withValues(alpha: 0.16),
+                                color:
+                                    (clip.type == EvidenceClipType.audio
+                                            ? _crimson
+                                            : _ocean)
+                                        .withValues(alpha: 0.16),
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Icon(
@@ -821,8 +834,10 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                             Navigator.of(sheetContext).pop();
                             _scheduleFakeCall(_selectedCaller, 0);
                           },
-                          icon:
-                              const Icon(Icons.phone_callback_rounded, size: 16),
+                          icon: const Icon(
+                            Icons.phone_callback_rounded,
+                            size: 16,
+                          ),
                           label: const Text(
                             'Fake Call Now',
                             style: TextStyle(
@@ -848,7 +863,11 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                   TextField(
                     controller: contactNameController,
                     textCapitalization: TextCapitalization.words,
-                    style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
                     decoration: _phoneInputDecoration('Name, for example Mum'),
                   ),
                   const SizedBox(height: 8),
@@ -881,17 +900,34 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                             TextField(
                               controller: backupNameController,
                               textCapitalization: TextCapitalization.words,
-                              style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700),
-                              decoration: _phoneInputDecoration('Name, for example Friend'),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                              ),
+                              decoration: _phoneInputDecoration(
+                                'Name, for example Friend',
+                              ),
                             ),
                             const SizedBox(height: 8),
                             TextField(
                               controller: backupController,
                               keyboardType: TextInputType.phone,
-                              style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700),
-                              decoration: _phoneInputDecoration('+95 9 4210 8899'),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                              ),
+                              decoration: _phoneInputDecoration(
+                                '+95 9 4210 8899',
+                              ),
                               onSubmitted: (_) {
-                                _saveContactDraft(contactNameController, phoneController, backupNameController, backupController);
+                                _saveContactDraft(
+                                  contactNameController,
+                                  phoneController,
+                                  backupNameController,
+                                  backupController,
+                                );
                                 Navigator.of(sheetContext).pop();
                               },
                             ),
@@ -912,7 +948,12 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                           ),
                         ),
                         onPressed: () {
-                          _saveContactDraft(contactNameController, phoneController, backupNameController, backupController);
+                          _saveContactDraft(
+                            contactNameController,
+                            phoneController,
+                            backupNameController,
+                            backupController,
+                          );
                           Navigator.of(sheetContext).pop();
                         },
                         child: const Text(
@@ -953,11 +994,7 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
       isDense: true,
       hintText: hint,
       hintStyle: const TextStyle(color: Color(0xFF4F6D8F)),
-      prefixIcon: const Icon(
-        Icons.phone_outlined,
-        size: 18,
-        color: _textMuted,
-      ),
+      prefixIcon: const Icon(Icons.phone_outlined, size: 18, color: _textMuted),
       filled: true,
       fillColor: _bgDeep,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
@@ -983,163 +1020,123 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
 
     return Scaffold(
       backgroundColor: _bgDeep,
-      body: Stack(
-        children: <Widget>[
-          // Dynamic ambient atmospheric lighting
-          Positioned.fill(
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 500),
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: const Alignment(0, -0.45),
-                  radius: 1.05,
-                  colors: isAlert
-                      ? <Color>[
-                          (isEscalated ? _crimson : _teal)
-                              .withValues(alpha: isEscalated ? 0.22 : 0.16),
-                          const Color(0xFF071425),
-                          _bgDeep,
-                        ]
-                      : <Color>[
-                          _ocean.withValues(alpha: 0.16),
-                          const Color(0xFF071425),
-                          _bgDeep,
-                        ],
-                ),
-              ),
-            ),
-          ),
-          // Subtle secondary warm amber accent glow at bottom-right
-          Positioned(
-            bottom: -120,
-            right: -90,
-            child: IgnorePointer(
-              child: Container(
-                width: 260,
-                height: 260,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: <Color>[
-                      (_orchestrator.simulateNoData ? _amber : _teal)
-                          .withValues(alpha: 0.11),
-                      Colors.transparent,
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          SafeArea(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 430),
-                child: Column(
-                  children: <Widget>[
-                    _buildTopHeader(),
-                    Expanded(
-                      child: LayoutBuilder(
-                        builder: (
-                          BuildContext context,
-                          BoxConstraints constraints,
-                        ) {
-                          return SingleChildScrollView(
-                            padding: const EdgeInsets.fromLTRB(20, 6, 20, 18),
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                minHeight: constraints.maxHeight - 24,
-                              ),
-                              child: Column(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: <Widget>[
-                                  _buildContactCapsule(),
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 14,
-                                    ),
-                                    child: AnimatedSwitcher(
-                                      duration:
-                                          const Duration(milliseconds: 300),
-                                      switchInCurve: Curves.easeOutCubic,
-                                      switchOutCurve: Curves.easeInCubic,
-                                      child: _orchestrator.isActive
-                                          ? _buildActiveSosView()
-                                          : _buildIdleView(),
-                                    ),
-                                  ),
-                                  if (_orchestrator.isIdle) ...<Widget>[
-                                    _buildReachSafeAndFakeCallBar(),
-                                    const SizedBox(height: 10),
-                                  ],
-                                  _buildQuickActionCard(),
-                                  if (_orchestrator.incidentHistory.isNotEmpty) ...<Widget>[
-                                    const SizedBox(height: 10),
-                                    _buildIncidentHistoryCard(),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          );
-                        },
+      body: _selectedTabIndex == 1
+          ? SafeRouteScreen(onSos: _orchestrator.triggerSos)
+          : Stack(
+              children: <Widget>[
+                // Dynamic ambient atmospheric lighting
+                Positioned.fill(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 500),
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        center: const Alignment(0, -0.45),
+                        radius: 1.05,
+                        colors: isAlert
+                            ? <Color>[
+                                (isEscalated ? _crimson : _teal).withValues(
+                                  alpha: isEscalated ? 0.22 : 0.16,
+                                ),
+                                const Color(0xFF071425),
+                                _bgDeep,
+                              ]
+                            : <Color>[
+                                _ocean.withValues(alpha: 0.16),
+                                const Color(0xFF071425),
+                                _bgDeep,
+                              ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
-          ),
-          // Realistic Fake Call full-screen overlay
-          if (_showFakeCallOverlay)
-            Positioned.fill(
-              child: FakeCallOverlay(
-                caller: _selectedCaller,
-                sosService: _orchestrator.sosService,
-                onDismiss: () {
-                  if (mounted) {
-                    setState(() => _showFakeCallOverlay = false);
-                  }
-                },
-              ),
-            ),
-          // Ultra-discreet Stealth Dim overlay during Active SOS
-          if (_orchestrator.isActive && _orchestrator.isStealthMode)
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => _orchestrator.setStealthMode(false),
-                child: Container(
-                  color: const Color(0xFA02050A),
-                  child: SafeArea(
-                    child: Center(
+                // Subtle secondary warm amber accent glow at bottom-right
+                Positioned(
+                  bottom: -120,
+                  right: -90,
+                  child: IgnorePointer(
+                    child: Container(
+                      width: 260,
+                      height: 260,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: RadialGradient(
+                          colors: <Color>[
+                            (_orchestrator.simulateNoData ? _amber : _teal)
+                                .withValues(alpha: 0.11),
+                            Colors.transparent,
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                SafeArea(
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 430),
                       child: Column(
-                        mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
-                          Icon(
-                            Icons.visibility_off_rounded,
-                            size: 26,
-                            color: Colors.white.withValues(alpha: 0.2),
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            '00:${_orchestrator.activeSeconds.toString().padLeft(2, '0')}',
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.35),
-                              fontFamily: 'monospace',
-                              fontSize: 28,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: 3,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            _orchestrator.isMyanmar
-                                ? 'မျက်နှာပြင်ပြန်ဖော်ရန် နှိပ်ပါ'
-                                : 'Stealth active • Tap anywhere to reveal',
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.24),
-                              fontSize: 12,
+                          _buildTopHeader(),
+                          Expanded(
+                            child: LayoutBuilder(
+                              builder:
+                                  (
+                                    BuildContext context,
+                                    BoxConstraints constraints,
+                                  ) {
+                                    return SingleChildScrollView(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        20,
+                                        6,
+                                        20,
+                                        18,
+                                      ),
+                                      child: ConstrainedBox(
+                                        constraints: BoxConstraints(
+                                          minHeight: constraints.maxHeight - 24,
+                                        ),
+                                        child: Column(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.spaceBetween,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: <Widget>[
+                                            _buildContactCapsule(),
+                                            Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    vertical: 14,
+                                                  ),
+                                              child: AnimatedSwitcher(
+                                                duration: const Duration(
+                                                  milliseconds: 300,
+                                                ),
+                                                switchInCurve:
+                                                    Curves.easeOutCubic,
+                                                switchOutCurve:
+                                                    Curves.easeInCubic,
+                                                child: _orchestrator.isActive
+                                                    ? _buildActiveSosView()
+                                                    : _buildIdleView(),
+                                              ),
+                                            ),
+                                            if (_orchestrator
+                                                .isIdle) ...<Widget>[
+                                              _buildReachSafeAndFakeCallBar(),
+                                              const SizedBox(height: 10),
+                                            ],
+                                            _buildQuickActionCard(),
+                                            if (_orchestrator
+                                                .incidentHistory
+                                                .isNotEmpty) ...<Widget>[
+                                              const SizedBox(height: 10),
+                                              _buildIncidentHistoryCard(),
+                                            ],
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  },
                             ),
                           ),
                         ],
@@ -1147,8 +1144,85 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                     ),
                   ),
                 ),
-              ),
+                // Realistic Fake Call full-screen overlay
+                if (_showFakeCallOverlay)
+                  Positioned.fill(
+                    child: FakeCallOverlay(
+                      caller: _selectedCaller,
+                      sosService: _orchestrator.sosService,
+                      onDismiss: () {
+                        if (mounted) {
+                          setState(() => _showFakeCallOverlay = false);
+                        }
+                      },
+                    ),
+                  ),
+                // Ultra-discreet Stealth Dim overlay during Active SOS
+                if (_orchestrator.isActive && _orchestrator.isStealthMode)
+                  Positioned.fill(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => _orchestrator.setStealthMode(false),
+                      child: Container(
+                        color: const Color(0xFA02050A),
+                        child: SafeArea(
+                          child: Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Icon(
+                                  Icons.visibility_off_rounded,
+                                  size: 26,
+                                  color: Colors.white.withValues(alpha: 0.2),
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  '00:${_orchestrator.activeSeconds.toString().padLeft(2, '0')}',
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.35),
+                                    fontFamily: 'monospace',
+                                    fontSize: 28,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: 3,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  _orchestrator.isMyanmar
+                                      ? 'မျက်နှာပြင်ပြန်ဖော်ရန် နှိပ်ပါ'
+                                      : 'Stealth active • Tap anywhere to reveal',
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.24),
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedTabIndex,
+        onDestinationSelected: (index) {
+          setState(() => _selectedTabIndex = index);
+        },
+        backgroundColor: _surface,
+        indicatorColor: _teal.withValues(alpha: 0.2),
+        destinations: const <NavigationDestination>[
+          NavigationDestination(
+            icon: Icon(Icons.shield_outlined),
+            selectedIcon: Icon(Icons.shield_rounded),
+            label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.map_outlined),
+            selectedIcon: Icon(Icons.map_rounded),
+            label: 'Map',
+          ),
         ],
       ),
     );
@@ -1427,23 +1501,6 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
           subLabel: my ? '၁.၅ စက္ကန့်ဖိပါ' : '1.5s HOLD',
           dispatchingLabel: my ? 'ပို့ဆောင်နေသည်' : 'DISPATCHING',
         ),
-        const SizedBox(height: 12),
-        OutlinedButton.icon(
-          onPressed: () {
-            Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => SafeRouteScreen(onSos: _orchestrator.triggerSos),
-              ),
-            );
-          },
-          icon: const Icon(Icons.route_rounded, size: 18),
-          label: const Text('Find a safer walking route'),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: _teal,
-            side: BorderSide(color: _teal.withValues(alpha: 0.55)),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-          ),
-        ),
         const SizedBox(height: 18),
         // Compact telemetry readiness chips
         Wrap(
@@ -1473,11 +1530,7 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
               ? 'တည်နေရာနှင့် ဘက်ထရီ SMS ပို့ရန် ၁.၅ စက္ကန့်ဖိထားပါ။\nထို့နောက် တစ်ချက်နှိပ် ဖုန်းခေါ်ဆိုနိုင်ပါသည်။'
               : 'Press & hold 1.5s to transmit GPS + battery SMS,\nthen unlock immediate one-tap voice call.',
           textAlign: TextAlign.center,
-          style: const TextStyle(
-            color: _textMuted,
-            fontSize: 12,
-            height: 1.5,
-          ),
+          style: const TextStyle(color: _textMuted, fontSize: 12, height: 1.5),
         ),
       ],
     );
@@ -1507,7 +1560,9 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  my ? 'ဘေးကင်းရေးအစီအစဉ် အသင့်ဖြစ်ပါပြီ' : 'Your safety plan is ready',
+                  my
+                      ? 'ဘေးကင်းရေးအစီအစဉ် အသင့်ဖြစ်ပါပြီ'
+                      : 'Your safety plan is ready',
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 13,
@@ -1516,16 +1571,20 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  my
-                      ? 'SOS ဖိထားပါက ယုံကြည်ရသူထံ SMS ပို့မည်။'
-                      : 'Hold SOS to share your location with someone you trust.',
-                  style: const TextStyle(color: _textMuted, fontSize: 11, height: 1.35),
+                  my ? 'SOS ဖိထားပါက ယုံကြည်ရသူထံ SMS ပို့မည်။' : 'Hold SOS to share your location with someone you trust.',
+                  style: const TextStyle(
+                    color: _textMuted,
+                    fontSize: 11,
+                    height: 1.35,
+                  ),
                 ),
               ],
             ),
           ),
           Icon(
-            backupReady ? Icons.check_circle_rounded : Icons.info_outline_rounded,
+            backupReady
+                ? Icons.check_circle_rounded
+                : Icons.info_outline_rounded,
             color: backupReady ? _teal : _amber,
             size: 19,
           ),
@@ -1542,16 +1601,18 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
     final bannerColor = smsOk ? _teal : _crimson;
     final bannerTitle = smsOk
         ? (_orchestrator.backupContactAlerted &&
-                _orchestrator.simulatePrimaryFailure
-            ? (my ? 'အရန်ဖုန်း #2 သို့ ပို့ပြီး' : 'FAILOVER #2 SENT')
-            : (_orchestrator.simulateNoData
-                ? (my ? 'SMS ပို့ပြီး · အော့ဖ်လိုင်း' : 'SMS SENT · OFFLINE')
-                : (my ? 'SMS ပို့ပြီး' : 'SMS SENT')))
+                  _orchestrator.simulatePrimaryFailure
+              ? (my ? 'အရန်ဖုန်း #2 သို့ ပို့ပြီး' : 'FAILOVER #2 SENT')
+              : (_orchestrator.simulateNoData
+                    ? (my
+                          ? 'SMS ပို့ပြီး · အော့ဖ်လိုင်း'
+                          : 'SMS SENT · OFFLINE')
+                    : (my ? 'SMS ပို့ပြီး' : 'SMS SENT')))
         : (my ? 'SMS မအောင်မြင် — ဖုန်းခေါ်ပါ' : 'SMS FAILED — TAP TO CALL');
     final bannerSubtitle = smsOk
         ? (_orchestrator.backupContactAlerted
-            ? 'Alerted ${_orchestrator.emergencyContactName} & ${_orchestrator.backupContactName}'
-            : 'Confirmed via carrier to ${_orchestrator.emergencyContactName}')
+              ? 'Alerted ${_orchestrator.emergencyContactName} & ${_orchestrator.backupContactName}'
+              : 'Confirmed via carrier to ${_orchestrator.emergencyContactName}')
         : smsStatus.userMessage;
 
     final highlightCall = isEscalated || !smsOk;
@@ -1738,17 +1799,19 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                             vertical: 2,
                           ),
                           decoration: BoxDecoration(
-                            color: (_orchestrator.vaultOverallSyncState ==
-                                        EvidenceSyncState.synced
-                                    ? _teal
-                                    : _amber)
-                                .withValues(alpha: 0.14),
+                            color:
+                                (_orchestrator.vaultOverallSyncState ==
+                                            EvidenceSyncState.synced
+                                        ? _teal
+                                        : _amber)
+                                    .withValues(alpha: 0.14),
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
                             _orchestrator.vaultOverallSyncState.badgeLabel,
                             style: TextStyle(
-                              color: _orchestrator.vaultOverallSyncState ==
+                              color:
+                                  _orchestrator.vaultOverallSyncState ==
                                       EvidenceSyncState.synced
                                   ? const Color(0xFF5EEAD4)
                                   : _amber,
@@ -1807,8 +1870,9 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
             ),
             boxShadow: <BoxShadow>[
               BoxShadow(
-                color: (highlightCall ? _crimson : _ocean)
-                    .withValues(alpha: highlightCall ? 0.5 : 0.35),
+                color: (highlightCall ? _crimson : _ocean).withValues(
+                  alpha: highlightCall ? 0.5 : 0.35,
+                ),
                 blurRadius: highlightCall ? 24 : 16,
                 offset: const Offset(0, 6),
               ),
@@ -1847,8 +1911,8 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                         Text(
                           isEscalated
                               ? (my
-                                  ? 'အရေးပေါ် — ယခုဖုန်းခေါ်ပါ'
-                                  : 'ESCALATED — CALL NOW')
+                                    ? 'အရေးပေါ် — ယခုဖုန်းခေါ်ပါ'
+                                    : 'ESCALATED — CALL NOW')
                               : (my ? 'ယခုဖုန်းခေါ်ပါ' : 'CALL NOW'),
                           style: const TextStyle(
                             color: Colors.white,
@@ -1906,8 +1970,9 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: (isEscalated ? _amber : _ocean)
-                          .withValues(alpha: 0.14),
+                      color: (isEscalated ? _amber : _ocean).withValues(
+                        alpha: 0.14,
+                      ),
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
@@ -1927,7 +1992,8 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
               const SizedBox(height: 9),
               ..._orchestrator.decisionLog.asMap().entries.map((entry) {
                 final item = entry.value;
-                final isLast = entry.key == _orchestrator.decisionLog.length - 1;
+                final isLast =
+                    entry.key == _orchestrator.decisionLog.length - 1;
                 final dotColor = switch (item.severity) {
                   LogSeverity.info => _ocean,
                   LogSeverity.success => _teal,
@@ -2047,8 +2113,9 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                     return Padding(
                       padding: const EdgeInsets.only(right: 5),
                       child: InkWell(
-                        onTap: () => _orchestrator
-                            .startReachSafeTimer(Duration(minutes: mins)),
+                        onTap: () => _orchestrator.startReachSafeTimer(
+                          Duration(minutes: mins),
+                        ),
                         borderRadius: BorderRadius.circular(8),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
@@ -2092,8 +2159,9 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                     ),
                     const SizedBox(width: 7),
                     InkWell(
-                      onTap: () => _orchestrator
-                          .extendReachSafeTimer(const Duration(minutes: 5)),
+                      onTap: () => _orchestrator.extendReachSafeTimer(
+                        const Duration(minutes: 5),
+                      ),
                       borderRadius: BorderRadius.circular(8),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
@@ -2159,9 +2227,7 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                 color: _surfaceElevated,
                 borderRadius: BorderRadius.circular(999),
                 border: Border.all(
-                  color: _fakeCallCountdown > 0
-                      ? _ocean
-                      : _border,
+                  color: _fakeCallCountdown > 0 ? _ocean : _border,
                 ),
               ),
               child: Row(
@@ -2214,15 +2280,13 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
           collapsedIconColor: _textMuted,
           title: Row(
             children: <Widget>[
-              const Icon(
-                Icons.shield_moon_outlined,
-                size: 16,
-                color: _amber,
-              ),
+              const Icon(Icons.shield_moon_outlined, size: 16, color: _amber),
               const SizedBox(width: 9),
               Flexible(
                 child: Text(
-                  my ? 'အော့ဖ်လိုင်း လမ်းညွှန်ချက်' : 'Offline Quick-Action Card',
+                  my
+                      ? 'အော့ဖ်လိုင်း လမ်းညွှန်ချက်'
+                      : 'Offline Quick-Action Card',
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: Colors.white,
@@ -2291,7 +2355,8 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
         child: ExpansionTile(
           initiallyExpanded: _historyExpanded,
-          onExpansionChanged: (expanded) => setState(() => _historyExpanded = expanded),
+          onExpansionChanged: (expanded) =>
+              setState(() => _historyExpanded = expanded),
           tilePadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 2),
           childrenPadding: const EdgeInsets.fromLTRB(15, 0, 15, 14),
           iconColor: _textMuted,
@@ -2299,10 +2364,16 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
           leading: const Icon(Icons.history_rounded, color: _ocean, size: 18),
           title: Text(
             my ? 'SOS မှတ်တမ်း' : 'Safety history',
-            style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700),
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+            ),
           ),
           subtitle: Text(
-            my ? '${incidents.length} ကြိမ် မှတ်တမ်းတင်ထားသည်' : '${incidents.length} recent incident${incidents.length == 1 ? '' : 's'}',
+            my
+                ? '${incidents.length} ကြိမ် မှတ်တမ်းတင်ထားသည်'
+                : '${incidents.length} recent incident${incidents.length == 1 ? '' : 's'}',
             style: const TextStyle(color: _textMuted, fontSize: 10.5),
           ),
           children: incidents.map((incident) {
@@ -2312,18 +2383,31 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
               padding: const EdgeInsets.only(top: 7),
               child: Row(
                 children: <Widget>[
-                  Icon(resolved ? Icons.check_circle_outline : Icons.warning_amber_rounded, color: color, size: 17),
+                  Icon(
+                    resolved
+                        ? Icons.check_circle_outline
+                        : Icons.warning_amber_rounded,
+                    color: color,
+                    size: 17,
+                  ),
                   const SizedBox(width: 9),
                   Expanded(
                     child: Text(
                       '${incident.locationLabel} · ${incident.smsOnly ? 'SMS' : 'Online'}',
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Color(0xFFD6E4F0), fontSize: 11),
+                      style: const TextStyle(
+                        color: Color(0xFFD6E4F0),
+                        fontSize: 11,
+                      ),
                     ),
                   ),
                   Text(
                     resolved ? 'Resolved' : 'Active',
-                    style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w800),
+                    style: TextStyle(
+                      color: color,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ],
               ),
@@ -2462,10 +2546,7 @@ class _DemoToggleRow extends StatelessWidget {
               const SizedBox(height: 1),
               Text(
                 subtitle,
-                style: const TextStyle(
-                  color: Color(0xFF8AA5C2),
-                  fontSize: 11,
-                ),
+                style: const TextStyle(color: Color(0xFF8AA5C2), fontSize: 11),
               ),
             ],
           ),
@@ -2482,10 +2563,7 @@ class _DemoToggleRow extends StatelessWidget {
 }
 
 class _QuickActionBullet extends StatelessWidget {
-  const _QuickActionBullet({
-    required this.index,
-    required this.text,
-  });
+  const _QuickActionBullet({required this.index, required this.text});
 
   final String index;
   final String text;
