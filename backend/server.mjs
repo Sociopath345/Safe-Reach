@@ -2,6 +2,12 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { URL } from 'node:url';
 
+const envFile = await readFile(new URL('./.env', import.meta.url), 'utf8').catch(() => '');
+for (const line of envFile.split(/\r?\n/)) {
+  const match = line.match(/^\s*([A-Z][A-Z0-9_]*)\s*=\s*(.*?)\s*$/);
+  if (match && !process.env[match[1]]) process.env[match[1]] = match[2].replace(/^['"]|['"]$/g, '');
+}
+
 const port = Number(process.env.PORT || 8787);
 const geoapifyKey = process.env.GEOAPIFY_API_KEY;
 const sargalayKey = process.env.SARGALAY_API_KEY;
