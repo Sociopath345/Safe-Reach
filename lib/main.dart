@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'services/evidence_vault_service.dart';
 import 'services/orchestrator.dart';
 import 'services/sos_service.dart';
+import 'screens/safe_route_screen.dart';
 import 'widgets/fake_call_overlay.dart';
 import 'widgets/hold_button.dart';
 
@@ -1425,6 +1426,23 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
           holdingLabel: my ? 'ပို့နေသည်...' : 'CHARGING',
           subLabel: my ? '၁.၅ စက္ကန့်ဖိပါ' : '1.5s HOLD',
           dispatchingLabel: my ? 'ပို့ဆောင်နေသည်' : 'DISPATCHING',
+        ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: () {
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => SafeRouteScreen(onSos: _orchestrator.triggerSos),
+              ),
+            );
+          },
+          icon: const Icon(Icons.route_rounded, size: 18),
+          label: const Text('Find a safer walking route'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: _teal,
+            side: BorderSide(color: _teal.withValues(alpha: 0.55)),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+          ),
         ),
         const SizedBox(height: 18),
         // Compact telemetry readiness chips
