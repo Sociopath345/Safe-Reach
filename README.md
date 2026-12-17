@@ -81,3 +81,23 @@ flutter run -d android `
 ```
 
 The backend returns conservative night status until a generated `backend/data/yangon_night_grid.json` is present. Build that file from an approved, preprocessed Yangon grid with `npm run build:night-grid -- path/to/yangon-grid.json`; do not commit raw credentials or unverified lighting claims.
+
+## One-command development
+
+On Windows, the helper script starts the backend, supplies all Flutter endpoint flags, and stops the backend when Flutter exits:
+
+```powershell
+.\scripts\run_dev.ps1
+```
+
+Use the Android emulator instead of Chrome with:
+
+```powershell
+.\scripts\run_dev.ps1 -Device android
+```
+
+For a physical phone, pass the computer’s LAN address:
+
+```powershell
+.\scripts\run_dev.ps1 -Device android -HostAddress 192.168.1.10
+```
