@@ -73,6 +73,7 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
   late final SosOrchestrator _orchestrator;
   late final bool _ownsOrchestrator;
   bool _quickActionsExpanded = false;
+  bool _historyExpanded = false;
 
   // Fake Call Escape state
   FakeCallerPreset _selectedCaller = FakeCallerPreset.dad;
@@ -606,6 +607,12 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
     final backupController = TextEditingController(
       text: _orchestrator.backupPhone,
     );
+    final contactNameController = TextEditingController(
+      text: _orchestrator.emergencyContactName,
+    );
+    final backupNameController = TextEditingController(
+      text: _orchestrator.backupContactName,
+    );
 
     showModalBottomSheet<void>(
       context: context,
@@ -838,6 +845,13 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                   ),
                   const SizedBox(height: 6),
                   TextField(
+                    controller: contactNameController,
+                    textCapitalization: TextCapitalization.words,
+                    style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700),
+                    decoration: _phoneInputDecoration('Name, for example Mum'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
                     controller: phoneController,
                     keyboardType: TextInputType.phone,
                     style: const TextStyle(
@@ -861,20 +875,26 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                   Row(
                     children: <Widget>[
                       Expanded(
-                        child: TextField(
-                          controller: backupController,
-                          keyboardType: TextInputType.phone,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                          ),
-                          decoration: _phoneInputDecoration('+95 9 4210 8899'),
-                          onSubmitted: (_) {
-                            _orchestrator.setEmergencyPhone(phoneController.text);
-                            _orchestrator.setBackupPhone(backupController.text);
-                            Navigator.of(sheetContext).pop();
-                          },
+                        child: Column(
+                          children: <Widget>[
+                            TextField(
+                              controller: backupNameController,
+                              textCapitalization: TextCapitalization.words,
+                              style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700),
+                              decoration: _phoneInputDecoration('Name, for example Friend'),
+                            ),
+                            const SizedBox(height: 8),
+                            TextField(
+                              controller: backupController,
+                              keyboardType: TextInputType.phone,
+                              style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700),
+                              decoration: _phoneInputDecoration('+95 9 4210 8899'),
+                              onSubmitted: (_) {
+                                _saveContactDraft(contactNameController, phoneController, backupNameController, backupController);
+                                Navigator.of(sheetContext).pop();
+                              },
+                            ),
+                          ],
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -891,8 +911,7 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                           ),
                         ),
                         onPressed: () {
-                          _orchestrator.setEmergencyPhone(phoneController.text);
-                          _orchestrator.setBackupPhone(backupController.text);
+                          _saveContactDraft(contactNameController, phoneController, backupNameController, backupController);
                           Navigator.of(sheetContext).pop();
                         },
                         child: const Text(
@@ -911,7 +930,21 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
     ).whenComplete(() {
       phoneController.dispose();
       backupController.dispose();
+      contactNameController.dispose();
+      backupNameController.dispose();
     });
+  }
+
+  void _saveContactDraft(
+    TextEditingController primaryName,
+    TextEditingController primaryPhone,
+    TextEditingController backupName,
+    TextEditingController backupPhone,
+  ) {
+    _orchestrator.setEmergencyContactName(primaryName.text);
+    _orchestrator.setEmergencyPhone(primaryPhone.text);
+    _orchestrator.setBackupContactName(backupName.text);
+    _orchestrator.setBackupPhone(backupPhone.text);
   }
 
   InputDecoration _phoneInputDecoration(String hint) {
@@ -1040,6 +1073,10 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                                     const SizedBox(height: 10),
                                   ],
                                   _buildQuickActionCard(),
+                                  if (_orchestrator.incidentHistory.isNotEmpty) ...<Widget>[
+                                    const SizedBox(height: 10),
+                                    _buildIncidentHistoryCard(),
+                                  ],
                                 ],
                               ),
                             ),
@@ -1337,7 +1374,7 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      _orchestrator.emergencyPhone,
+                      '${_orchestrator.emergencyContactName} · ${_orchestrator.emergencyPhone}',
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 14,
@@ -1379,6 +1416,8 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
       key: const ValueKey<String>('idle_view'),
       mainAxisAlignment: MainAxisAlignment.center,
       children: <Widget>[
+        _buildReadinessCard(),
+        const SizedBox(height: 14),
         HoldSosButton(
           isDispatching: _orchestrator.isDispatching,
           onTriggered: _orchestrator.triggerSos,
@@ -1426,6 +1465,57 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
     );
   }
 
+  Widget _buildReadinessCard() {
+    final my = _orchestrator.isMyanmar;
+    final backupReady = _orchestrator.backupPhone.isNotEmpty;
+    return _GlassPanel(
+      padding: const EdgeInsets.fromLTRB(15, 13, 15, 13),
+      borderColor: _teal.withValues(alpha: 0.34),
+      child: Row(
+        children: <Widget>[
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: _teal.withValues(alpha: 0.14),
+              shape: BoxShape.circle,
+              border: Border.all(color: _teal.withValues(alpha: 0.42)),
+            ),
+            child: const Icon(Icons.shield_outlined, color: _teal, size: 20),
+          ),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  my ? 'ဘေးကင်းရေးအစီအစဉ် အသင့်ဖြစ်ပါပြီ' : 'Your safety plan is ready',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  my
+                      ? 'SOS ဖိထားပါက ယုံကြည်ရသူထံ SMS ပို့မည်။'
+                      : 'Hold SOS to share your location with someone you trust.',
+                  style: const TextStyle(color: _textMuted, fontSize: 11, height: 1.35),
+                ),
+              ],
+            ),
+          ),
+          Icon(
+            backupReady ? Icons.check_circle_rounded : Icons.info_outline_rounded,
+            color: backupReady ? _teal : _amber,
+            size: 19,
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildActiveSosView() {
     final my = _orchestrator.isMyanmar;
     final smsStatus = _orchestrator.lastSmsStatus ?? SmsStatus.error;
@@ -1442,8 +1532,8 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
         : (my ? 'SMS မအောင်မြင် — ဖုန်းခေါ်ပါ' : 'SMS FAILED — TAP TO CALL');
     final bannerSubtitle = smsOk
         ? (_orchestrator.backupContactAlerted
-            ? 'Alerted #1 & Backup #2 (${_orchestrator.backupPhone})'
-            : 'Confirmed via carrier to ${_orchestrator.emergencyPhone}')
+            ? 'Alerted ${_orchestrator.emergencyContactName} & ${_orchestrator.backupContactName}'
+            : 'Confirmed via carrier to ${_orchestrator.emergencyContactName}')
         : smsStatus.userMessage;
 
     final highlightCall = isEscalated || !smsOk;
@@ -2164,6 +2254,63 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                   : 'Share the nearest landmark if GPS drifts.',
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildIncidentHistoryCard() {
+    final my = _orchestrator.isMyanmar;
+    final incidents = _orchestrator.incidentHistory.take(3).toList();
+    return Material(
+      color: _surface.withValues(alpha: 0.86),
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: _border),
+      ),
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          initiallyExpanded: _historyExpanded,
+          onExpansionChanged: (expanded) => setState(() => _historyExpanded = expanded),
+          tilePadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 2),
+          childrenPadding: const EdgeInsets.fromLTRB(15, 0, 15, 14),
+          iconColor: _textMuted,
+          collapsedIconColor: _textMuted,
+          leading: const Icon(Icons.history_rounded, color: _ocean, size: 18),
+          title: Text(
+            my ? 'SOS မှတ်တမ်း' : 'Safety history',
+            style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700),
+          ),
+          subtitle: Text(
+            my ? '${incidents.length} ကြိမ် မှတ်တမ်းတင်ထားသည်' : '${incidents.length} recent incident${incidents.length == 1 ? '' : 's'}',
+            style: const TextStyle(color: _textMuted, fontSize: 10.5),
+          ),
+          children: incidents.map((incident) {
+            final resolved = incident.status == SosIncidentStatus.resolved;
+            final color = resolved ? _teal : _amber;
+            return Padding(
+              padding: const EdgeInsets.only(top: 7),
+              child: Row(
+                children: <Widget>[
+                  Icon(resolved ? Icons.check_circle_outline : Icons.warning_amber_rounded, color: color, size: 17),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Text(
+                      '${incident.locationLabel} · ${incident.smsOnly ? 'SMS' : 'Online'}',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Color(0xFFD6E4F0), fontSize: 11),
+                    ),
+                  ),
+                  Text(
+                    resolved ? 'Resolved' : 'Active',
+                    style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w800),
+                  ),
+                ],
+              ),
+            );
+          }).toList(),
         ),
       ),
     );

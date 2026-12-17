@@ -9,6 +9,47 @@ enum SosMode { idle, dispatching, active }
 
 enum LogSeverity { info, success, warning, critical }
 
+enum SosIncidentStatus { active, resolved }
+
+class SosIncident {
+  const SosIncident({
+    required this.id,
+    required this.createdAt,
+    required this.status,
+    required this.locationLabel,
+    required this.contactPhone,
+    required this.smsOnly,
+    this.escalated = false,
+    this.durationSeconds = 0,
+  });
+
+  final String id;
+  final DateTime createdAt;
+  final SosIncidentStatus status;
+  final String locationLabel;
+  final String contactPhone;
+  final bool smsOnly;
+  final bool escalated;
+  final int durationSeconds;
+
+  SosIncident copyWith({
+    SosIncidentStatus? status,
+    bool? escalated,
+    int? durationSeconds,
+  }) {
+    return SosIncident(
+      id: id,
+      createdAt: createdAt,
+      status: status ?? this.status,
+      locationLabel: locationLabel,
+      contactPhone: contactPhone,
+      smsOnly: smsOnly,
+      escalated: escalated ?? this.escalated,
+      durationSeconds: durationSeconds ?? this.durationSeconds,
+    );
+  }
+}
+
 class OrchestratorLogEntry {
   const OrchestratorLogEntry({
     required this.timestamp,
@@ -57,6 +98,8 @@ class SosOrchestrator extends ChangeNotifier {
 
   String _emergencyPhone = '+65 9123 4567';
   String _backupPhone = '+95 9 4210 8899';
+  String _emergencyContactName = 'Trusted contact';
+  String _backupContactName = 'Backup contact';
 
   LocationFix? _lastLocation;
   String? _nearestLandmark;
@@ -81,6 +124,7 @@ class SosOrchestrator extends ChangeNotifier {
   bool _disposed = false;
 
   final List<OrchestratorLogEntry> _decisionLog = <OrchestratorLogEntry>[];
+  final List<SosIncident> _incidentHistory = <SosIncident>[];
   Timer? _escalationTimer;
   Timer? _tickerTimer;
 
@@ -118,6 +162,8 @@ class SosOrchestrator extends ChangeNotifier {
 
   String get emergencyPhone => _emergencyPhone;
   String get backupPhone => _backupPhone;
+  String get emergencyContactName => _emergencyContactName;
+  String get backupContactName => _backupContactName;
 
   LocationFix? get lastLocation => _lastLocation;
   String? get nearestLandmark => _nearestLandmark;
@@ -131,6 +177,9 @@ class SosOrchestrator extends ChangeNotifier {
 
   List<OrchestratorLogEntry> get decisionLog =>
       List<OrchestratorLogEntry>.unmodifiable(_decisionLog);
+
+  List<SosIncident> get incidentHistory =>
+      List<SosIncident>.unmodifiable(_incidentHistory);
 
   Future<void> initializePermissions() => _sosService.requestPermissions();
 
@@ -231,6 +280,20 @@ class SosOrchestrator extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setEmergencyContactName(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty || trimmed == _emergencyContactName) return;
+    _emergencyContactName = trimmed;
+    notifyListeners();
+  }
+
+  void setBackupContactName(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty || trimmed == _backupContactName) return;
+    _backupContactName = trimmed;
+    notifyListeners();
+  }
+
   /// Builds a GSM-7 safe SMS payload guaranteed to stay under 160 characters,
   /// enriched with offline nearest landmark and battery % when available.
   static String buildSmsPayload(
@@ -275,6 +338,16 @@ class SosOrchestrator extends ChangeNotifier {
     _isStealthMode = false;
     _activeSeconds = 0;
     _decisionLog.clear();
+    final incident = SosIncident(
+      id: 'SOS-${currentSession.toString().padLeft(3, '0')}',
+      createdAt: DateTime.now(),
+      status: SosIncidentStatus.active,
+      locationLabel: fallbackLocationLabel,
+      contactPhone: _emergencyPhone,
+      smsOnly: _simulateNoData,
+    );
+    _incidentHistory.insert(0, incident);
+    if (_incidentHistory.length > 12) _incidentHistory.removeLast();
 
     final networkState = _simulateNoData ? 'SMS ONLY' : 'ONLINE';
     final reasonPrefix =
@@ -305,6 +378,14 @@ class SosOrchestrator extends ChangeNotifier {
       fix,
       batteryLevel: battery,
       landmark: landmark,
+    );
+    _incidentHistory[0] = SosIncident(
+      id: incident.id,
+      createdAt: incident.createdAt,
+      status: SosIncidentStatus.active,
+      locationLabel: landmark ?? fix?.sourceLabel ?? fallbackLocationLabel,
+      contactPhone: _emergencyPhone,
+      smsOnly: _simulateNoData,
     );
 
     final batTag = battery != null ? ' • Bat:$battery%' : '';
@@ -478,6 +559,12 @@ class SosOrchestrator extends ChangeNotifier {
     }
 
     _mode = SosMode.idle;
+    if (_incidentHistory.isNotEmpty) {
+      _incidentHistory[0] = _incidentHistory[0].copyWith(
+        status: SosIncidentStatus.resolved,
+        durationSeconds: _activeSeconds,
+      );
+    }
     _lastLocation = null;
     _nearestLandmark = null;
     _batteryLevel = null;
@@ -504,6 +591,9 @@ class SosOrchestrator extends ChangeNotifier {
     _escalationTimer = Timer(escalationDelay, () async {
       if (session != _sessionId || _mode != SosMode.active) return;
       _isEscalated = true;
+      if (_incidentHistory.isNotEmpty) {
+        _incidentHistory[0] = _incidentHistory[0].copyWith(escalated: true);
+      }
       final stamp = _formatElapsed(escalationDelay.inSeconds);
       _appendLog(
         stamp,
