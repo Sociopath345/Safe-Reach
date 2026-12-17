@@ -45,19 +45,17 @@ The first map slice is available from the home screen’s **Find a safer walking
 
 ## Maps and routing setup
 
-SafeReach deliberately keeps routing credentials out of the app. The Android Maps SDK key is supplied as a Gradle property and should be restricted in Google Cloud by package name and signing certificate:
+SafeReach uses MapLibre for rendering, so the app does not require a Google Maps API key. The pilot style uses OpenFreeMap tiles and includes MapLibre/OpenStreetMap attribution.
 
 ```powershell
-flutter build apk --release --android-gradle-arg=-PMAPS_API_KEY=YOUR_RESTRICTED_ANDROID_KEY
+flutter run -d android
 ```
 
-For live walking routes, deploy a small server endpoint that owns the Google Routes API key, then pass its URL at build time:
+For live walking routes, deploy a small OSRM/Valhalla-compatible endpoint and pass its URL at build time:
 
 ```powershell
 flutter run -d android `
-  --dart-define=SAFEREACH_MAPS_ENABLED=true `
   --dart-define=SAFEREACH_ROUTE_ENDPOINT=https://your-domain.example/routes `
-  --android-gradle-arg=-PMAPS_API_KEY=YOUR_RESTRICTED_ANDROID_KEY
 ```
 
 The endpoint receives `origin`, `destination`, and `mode: WALK`; it returns `routes` with `id`, `distanceMeters`, `durationSeconds`, `quality`, `message`, and a `polyline` array of `{lat, lng}` points. If the endpoint is absent or unavailable, the app shows the Yangon pilot preview and labels it as fallback guidance.

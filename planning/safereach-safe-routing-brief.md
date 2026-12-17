@@ -40,7 +40,7 @@ SafeReach map ---- selected route, alternatives, safe points, SOS action
 
 ## Research findings
 
-Google Maps Routes API is the strongest managed candidate for the Yangon walking pilot. Compute Routes supports walking and can return alternative routes. Google warns that walking routes are beta and may miss clear sidewalks or pedestrian paths, so the app must show a route-quality warning and keep the SOS action visible. Compute Route Matrix can compare candidate safe-point destinations. [Google Routes API](https://developers.google.com/maps/documentation/routes/)
+MapLibre with OpenStreetMap-compatible tiles is the selected no-card map foundation for the Yangon walking pilot. MapLibre does not require a key of its own, supports Android and web, and can render a provider style or self-hosted tiles. OpenStreetMap tiles require visible attribution, caching, and respectful usage; the public tile server is not a production SLA. [MapLibre Flutter](https://maplibre.org/flutter-maplibre/), [OSM tile policy](https://operations.osmfoundation.org/policies/tiles/)
 
 Mapbox Directions is a credible alternative with a walking profile, turn-by-turn steps, and route annotations. Its documented alternatives support is aimed at driving and cycling, so it is less direct for comparing several pedestrian routes in this pilot. [Mapbox Directions API](https://docs.mapbox.com/api/navigation/directions/)
 
@@ -48,7 +48,7 @@ NASA Black Marble VIIRS data should be a background lighting signal. The daily V
 
 ## Proposed first architecture
 
-- **Map and route provider:** Google Maps SDK for the Flutter map and Google Routes API through a small backend endpoint. Keep the API key out of the mobile app where possible.
+- **Map and route provider:** MapLibre Flutter for rendering, OpenStreetMap-compatible tiles, and an OSRM/Valhalla-compatible walking endpoint. Keep provider credentials server-side when the selected tile or routing host requires them.
 - **Route candidates:** Request the fastest walking route and alternatives. If alternatives are unavailable, generate candidates through nearby verified safe points and compare them with a route matrix.
 - **Safety score:** Score route segments from 0 to 100 using a balanced model. Start with lighting evidence at 35%, staffed safe-point access at 30%, pedestrian path quality at 15%, public activity and opening hours at 10%, and data freshness and confidence at 10%. Show the score as confidence and reasons, not as a guarantee.
 - **Night mode:** Activate from sunset or a user toggle. Increase the weight of lighting and staffed safe points, reduce tolerance for low-confidence segments, and offer the nearest suitable safe point when the destination route is weak.
@@ -64,7 +64,7 @@ NASA Black Marble VIIRS data should be a background lighting signal. The daily V
 
 ## Research to complete
 
-- Compare Google Maps Routes, Mapbox Directions, and OpenStreetMap-based routing for Flutter, pricing, offline support, and route-leg metadata.
+- Compare OSRM, Valhalla, and hosted OpenStreetMap-based routing for Flutter, pricing, offline support, and route-leg metadata.
 - Verify which NASA or NOAA night-light datasets are suitable for route scoring, their spatial and temporal resolution, and their usage terms.
 - Identify a source for safe-point places and a process for verification, expiry, and community reporting.
 - Define a pilot measurement set covering ETA, route completion, safe-point proximity, lighting confidence, false reassurance, and battery/network cost.
@@ -79,9 +79,8 @@ NASA Black Marble VIIRS data should be a background lighting signal. The daily V
 
 ### Phase 0 — Provider and security setup
 
-- Create the Google Cloud project, enable Maps SDK for Android, Maps SDK for Flutter, Routes API, and Route Matrix.
-- Restrict mobile map keys by Android package and signing certificate.
-- Create a backend route endpoint so the Routes API server key is never shipped in the APK.
+- Select an OpenStreetMap-compatible tile style and routing endpoint; document attribution and usage limits.
+- Create a backend route endpoint if the selected routing host requires credentials or custom safety scoring.
 - Add quota limits, request logging without precise long-term location retention, and a clear cost ceiling.
 
 **Done when:** a development build can request one walking route from a backend endpoint, and invalid or missing credentials produce an understandable in-app error.
@@ -90,7 +89,7 @@ NASA Black Marble VIIRS data should be a background lighting signal. The daily V
 
 - Add a dedicated Flutter map screen that requests origin and destination permissions only when needed.
 - Render the fastest walking route, route alternatives when returned, current position, destination, and verified safe-point markers.
-- Show distance, ETA, route quality, and Google’s walking-route quality warning.
+- Show distance, ETA, route quality, and the selected routing provider’s pedestrian-data warning.
 - Keep the existing SOS action visible from the map screen.
 
 **Done when:** a tester can choose a Yangon destination, see a walking route, follow the route summary, and trigger SOS without leaving the map flow.
@@ -142,4 +141,4 @@ NASA Black Marble VIIRS data should be a background lighting signal. The daily V
 
 ### First implementation slice
 
-Start with Phase 0 and the smallest part of Phase 1: a backend route request, a map screen, one walking route, one destination, and the existing SOS button. This validates Google coverage, key security, map rendering, and the user flow before building the safety model.
+Start with Phase 0 and the smallest part of Phase 1: a backend route request, a MapLibre screen, one walking route, one destination, and the existing SOS button. This validates Yangon map coverage, tile/routing usage limits, map rendering, and the user flow before building the safety model.

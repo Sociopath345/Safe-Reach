@@ -1,6 +1,5 @@
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:maplibre/maplibre.dart';
 
 import '../services/route_service.dart';
 
@@ -176,63 +175,65 @@ class _MapPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const mapsEnabled = bool.fromEnvironment('SAFEREACH_MAPS_ENABLED');
-    if (kIsWeb || !mapsEnabled) {
-      return _FallbackMap(
-        plan: plan,
-        reason: kIsWeb
-            ? 'Google Maps SDK preview is enabled on Android first.'
-            : 'Add a restricted Maps key and SAFEREACH_MAPS_ENABLED=true to enable the SDK.',
-      );
-    }
     final route = plan.primaryRoute;
-    final points = route.points
-        .map((point) => LatLng(point.latitude, point.longitude))
-        .toList();
-    final markers = <Marker>{
-      Marker(
-        markerId: const MarkerId('origin'),
-        position: points.first,
-        infoWindow: const InfoWindow(title: 'You'),
-      ),
-      Marker(
-        markerId: const MarkerId('destination'),
-        position: points.last,
-        infoWindow: const InfoWindow(title: 'Destination'),
-      ),
-      ...plan.safePoints.map(
-        (safePoint) => Marker(
-          markerId: MarkerId(safePoint.id),
-          position: LatLng(
-            safePoint.location.latitude,
-            safePoint.location.longitude,
+    final routePoints = route.points
+        .map((point) => Geographic(lon: point.longitude, lat: point.latitude))
+        .toList(growable: false);
+    final safePoints = plan.safePoints
+        .map(
+          (safePoint) => Feature<Point>(
+            geometry: Point(
+              Geographic(
+                lon: safePoint.location.longitude,
+                lat: safePoint.location.latitude,
+              ),
+            ),
           ),
-          icon: BitmapDescriptor.defaultMarkerWithHue(
-            BitmapDescriptor.hueGreen,
-          ),
-          infoWindow: InfoWindow(title: safePoint.name),
+        )
+        .toList(growable: false);
+    return MapLibreMap(
+      options: MapOptions(
+        style: MapStyle.url('https://tiles.openfreemap.org/styles/liberty'),
+        initCamera: CameraUpdate.position(
+          center: routePoints.first,
+          zoom: 12.5,
         ),
       ),
-    };
-    return GoogleMap(
-      initialCameraPosition: CameraPosition(target: points.first, zoom: 12.5),
-      markers: markers,
-      polylines: <Polyline>{
-        Polyline(
-          polylineId: const PolylineId('safe-route'),
-          points: points,
-          color: const Color(0xFF55E0C1),
-          width: 6,
+      layers: <Layer>[
+        PolylineLayer(
+          polylines: <Feature<LineString>>[
+            Feature<LineString>(geometry: LineString.from(routePoints)),
+          ],
+          color: const .literal(Color(0xFF178C78)),
+          width: const .literal(6),
         ),
-      },
-      myLocationButtonEnabled: true,
-      myLocationEnabled: false,
-      zoomControlsEnabled: false,
-      compassEnabled: true,
+        CircleLayer(
+          points: <Feature<Point>>[
+            Feature<Point>(geometry: Point(routePoints.first)),
+            Feature<Point>(geometry: Point(routePoints.last)),
+          ],
+          color: const .literal(Color(0xFFFF6B6B)),
+          radius: const .literal(8),
+          strokeColor: const .literal(Colors.white),
+          strokeWidth: const .literal(2),
+        ),
+        CircleLayer(
+          points: safePoints,
+          color: const .literal(Color(0xFF55E0C1)),
+          radius: const .literal(7),
+          strokeColor: const .literal(Colors.white),
+          strokeWidth: const .literal(2),
+        ),
+      ],
+      children: const <Widget>[
+        SourceAttribution(alignment: Alignment.bottomRight),
+        MapScalebar(alignment: Alignment.bottomLeft),
+      ],
     );
   }
 }
 
+// ignore: unused_element, retained as the offline visual fallback for tile outages.
 class _FallbackMap extends StatelessWidget {
   const _FallbackMap({required this.plan, required this.reason});
 
