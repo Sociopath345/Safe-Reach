@@ -13,11 +13,19 @@ class HoldSosButton extends StatefulWidget {
     required this.onTriggered,
     this.holdDuration = const Duration(milliseconds: 1500),
     this.isDispatching = false,
+    this.idleLabel = 'HOLD SOS',
+    this.holdingLabel = 'CHARGING',
+    this.subLabel = '1.5s HOLD',
+    this.dispatchingLabel = 'DISPATCHING',
   });
 
   final VoidCallback onTriggered;
   final Duration holdDuration;
   final bool isDispatching;
+  final String idleLabel;
+  final String holdingLabel;
+  final String subLabel;
+  final String dispatchingLabel;
 
   @override
   State<HoldSosButton> createState() => _HoldSosButtonState();
@@ -226,13 +234,13 @@ class _HoldSosButtonState extends State<HoldSosButton>
                                   ),
                                 ),
                                 const SizedBox(height: 12),
-                                const Text(
-                                  'DISPATCHING',
-                                  style: TextStyle(
+                                Text(
+                                  widget.dispatchingLabel,
+                                  style: const TextStyle(
                                     color: Colors.white,
                                     fontSize: 13.5,
                                     fontWeight: FontWeight.w800,
-                                    letterSpacing: 1.8,
+                                    letterSpacing: 1.4,
                                   ),
                                 ),
                               ] else ...<Widget>[
@@ -254,12 +262,15 @@ class _HoldSosButtonState extends State<HoldSosButton>
                                 ),
                                 const SizedBox(height: 10),
                                 Text(
-                                  _isHolding ? 'CHARGING' : 'HOLD SOS',
+                                  _isHolding
+                                      ? widget.holdingLabel
+                                      : widget.idleLabel,
+                                  textAlign: TextAlign.center,
                                   style: const TextStyle(
                                     color: Colors.white,
-                                    fontSize: 19,
+                                    fontSize: 18,
                                     fontWeight: FontWeight.w900,
-                                    letterSpacing: 1.6,
+                                    letterSpacing: 1.2,
                                   ),
                                 ),
                                 const SizedBox(height: 4),
@@ -275,12 +286,12 @@ class _HoldSosButtonState extends State<HoldSosButton>
                                   child: Text(
                                     _isHolding
                                         ? '${((1 - progress) * 1.5).clamp(0.0, 1.5).toStringAsFixed(1)}s'
-                                        : '1.5s HOLD',
+                                        : widget.subLabel,
                                     style: const TextStyle(
                                       color: Color(0xFFFFE4E6),
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.w700,
-                                      letterSpacing: 0.9,
+                                      letterSpacing: 0.8,
                                     ),
                                   ),
                                 ),
@@ -433,10 +444,14 @@ class HoldSafeButton extends StatefulWidget {
     super.key,
     required this.onConfirmed,
     this.holdDuration = const Duration(milliseconds: 1500),
+    this.idleLabel = "Hold 1.5s — I'm Safe (Send SMS)",
+    this.holdingLabel = 'Keep holding to confirm safe...',
   });
 
   final VoidCallback onConfirmed;
   final Duration holdDuration;
+  final String idleLabel;
+  final String holdingLabel;
 
   @override
   State<HoldSafeButton> createState() => _HoldSafeButtonState();
@@ -569,8 +584,8 @@ class _HoldSafeButtonState extends State<HoldSafeButton>
                           const SizedBox(width: 10),
                           Text(
                             _isHolding
-                                ? 'Keep holding to confirm safe...'
-                                : "Hold 1.5s — I'm Safe (Send SMS)",
+                                ? widget.holdingLabel
+                                : widget.idleLabel,
                             style: const TextStyle(
                               color: Color(0xFF99F6E4),
                               fontSize: 13,

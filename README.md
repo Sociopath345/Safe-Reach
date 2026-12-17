@@ -1,52 +1,40 @@
-# SafeReach — Offline-First Personal Safety App
+# SafeReach (ဘေးကင်းလက်လှမ်း) — Offline-First Personal Safety App
 
-A compact, single-screen personal safety app built with **Flutter (Dart)** and a native **Android Kotlin `MethodChannel`** (`com.safety.app/sos`) for direct offline SMS (`SmsManager`), GPS lookup with fallback (`getCurrentLocation` → `getLastKnownLocation` → fallback text), and emergency calling (`ACTION_CALL` → `ACTION_DIAL`).
+A compact, single-screen personal safety app built with **Flutter (Dart)** and a native **Android Kotlin `MethodChannel`** (`com.safety.app/sos`) for direct offline SMS with carrier delivery receipts, GPS lookup with fallback, battery telemetry, and emergency calling (`ACTION_CALL` → `ACTION_DIAL`).
 
 ## Core Features
-- **1.5s Hold-to-SOS Button:** Animated circular progress ring, staged haptic feedback, and clean reset on early release.
-- **Offline-First GPS + Direct SMS:** Short-timeout GPS fix with `getLastKnownLocation()` fallback, GSM-7 `< 160` char SMS payload, and structured error handling (`SENT`, `FAILED_PERMISSION`, `FAILED_NO_SIM`, `ERROR`).
-- **Active SOS & Lightweight Agentic Orchestrator:** Live decision log (`[00:00]` context & GPS assessment → `[00:01]` SMS verification → `[00:15]` autonomous escalation highlighting `CALL NOW` + follow-up SMS) and 1.5s Hold `I'm Safe` cancel flow.
-- **Demo Controls Sheet:** Gear icon in the top-right toggles `Simulate No Data` (`ONLINE` / `SMS ONLY`), `Use Demo Coords`, and edits the emergency contact phone number.
-- **Offline Quick-Action Card:** Collapsible zero-network checklist at the bottom of the screen.
-- **Web Live Demo Ready:** Platform calls are isolated behind `PlatformSosService` (`AndroidMethodChannelSosService` on Android, `MockWebSosService` on Flutter Web).
+- **1.5s Hold-to-SOS Beacon:** Sculpted tactical orb with radar reticle, sweep-gradient charge ring, staged haptic feedback, and clean early-release reset.
+- **Closed-Loop Carrier SMS + Backup Cascade:** Native Android `SmsManager` with `PendingIntent`/`BroadcastReceiver` receipt verification; automatically cascades to **Backup Contact #2** on carrier failure or 15-second unconfirmed escalation.
+- **Enriched `<160`-Char Offline SMS:** Packs **device battery %** (`Bat:24%`) and a zero-network **offline nearest landmark** (`Near Sule, Yangon` / `Near Central SG`) alongside the Google Maps link (or fallback text).
+- **Panic-Proof UX:** 1-tap **`EN / မြန်မာ`** bilingual HUD toggle, **Stealth Dim Mode** during Active SOS, and a collapsible zero-data **Offline Quick-Action Card**.
+- **Demo Controls Sheet:** Toggle `Simulate No Data`, `Use Demo Coords`, `Simulate #1 Carrier Fail`, and edit Primary (#1) & Backup (#2) emergency phone numbers.
+- **Web Live Demo Ready:** Platform calls are cleanly isolated behind `PlatformSosService` (`AndroidMethodChannelSosService` on Android, `MockWebSosService` on Flutter Web).
 
 ## Project Structure
-- `lib/main.dart` — Dark HUD single-screen UI, Demo Controls bottom sheet, Active SOS view, and Offline Quick-Action Card.
-- `lib/services/sos_service.dart` — `PlatformSosService` interface, `AndroidMethodChannelSosService`, and `MockWebSosService`.
-- `lib/services/orchestrator.dart` — `SosOrchestrator` state machine & `[00:00]` / `[00:01]` / `[00:15]` agentic loop.
-- `lib/widgets/hold_button.dart` — `HoldSosButton` (circular ring) and `HoldSafeButton` (horizontal fill) with haptic feedback.
-- `android/app/src/main/kotlin/com/safety/app/safereach/MainActivity.kt` — Native `com.safety.app/sos` `MethodChannel`.
-- `android/app/src/main/AndroidManifest.xml` — `SEND_SMS`, `CALL_PHONE`, `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` permissions.
+- `lib/main.dart` — Branded dark HUD, bilingual switcher, Demo Controls sheet, Active SOS + Stealth overlay, and Offline Quick-Action Card.
+- `lib/services/sos_service.dart` — `PlatformSosService`, `OfflineLandmarkResolver`, `AndroidMethodChannelSosService`, and `MockWebSosService`.
+- `lib/services/orchestrator.dart` — Closed-loop `SosOrchestrator` (`[00:00]` context/GPS/battery/landmark → `[00:01]` carrier SMS + failover → `[00:15]` escalation + Backup #2 cascade → `I'm Safe` reset).
+- `lib/widgets/hold_button.dart` — `HoldSosButton` and `HoldSafeButton`.
+- `android/app/src/main/kotlin/com/safety/app/safereach/MainActivity.kt` — Native `com.safety.app/sos` `MethodChannel` (`getLocationWithFallback`, `sendSms` with carrier `PendingIntent`, `callEmergency`, `getBatteryLevel`, `requestPermissions`).
+- `.github/workflows/build.yml` — Automated CI/CD building the Android release APK artifact and deploying Flutter Web to GitHub Pages.
 
 ## Build & Run Commands
 
-### Prerequisites
+### Android APK
 ```bash
 flutter pub get
-```
-
-### Android APK (Release / Debug)
-```bash
-# Build release APK (outputs build/app/outputs/flutter-apk/app-release.apk)
 flutter build apk --release
-
-# Or build debug APK for quick device install
-flutter build apk --debug
-
-# Run directly on a connected Android device
-flutter run -d android
+# Output: build/app/outputs/flutter-apk/app-release.apk
 ```
 
 ### Flutter Web Demo
 ```bash
-# Run locally in Chrome
 flutter run -d chrome
-
-# Build production web bundle (outputs build/web/)
+# Production build:
 flutter build web --release
 ```
 
-### Verify Analysis & Tests
+### Analysis & Tests
 ```bash
 flutter analyze
 flutter test

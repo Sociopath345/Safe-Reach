@@ -2,18 +2,25 @@ package com.safety.app.safereach
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.media.MediaRecorder
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
+import android.speech.tts.TextToSpeech
 import android.telephony.SmsManager
 import android.telephony.TelephonyManager
 import androidx.core.app.ActivityCompat
@@ -22,13 +29,17 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 class MainActivity : FlutterActivity() {
     companion object {
         private const val CHANNEL = "com.safety.app/sos"
         private const val PERMISSION_REQUEST_CODE = 9110
         private const val DEFAULT_GPS_TIMEOUT_MS = 3500L
+        private const val SMS_RECEIPT_TIMEOUT_MS = 6000L
         private const val DEMO_LAT = 1.3521
         private const val DEMO_LNG = 103.8198
 
@@ -36,11 +47,18 @@ class MainActivity : FlutterActivity() {
             Manifest.permission.SEND_SMS,
             Manifest.permission.CALL_PHONE,
             Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.ACCESS_COARSE_LOCATION
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+            Manifest.permission.RECORD_AUDIO,
+            Manifest.permission.CAMERA
         )
     }
 
     private var pendingPermissionResult: MethodChannel.Result? = null
+    private val smsRequestCounter = AtomicInteger(1000)
+    private var mediaRecorder: MediaRecorder? = null
+    private var activeRecordingPath: String? = null
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -51,10 +69,132 @@ class MainActivity : FlutterActivity() {
                     "getLocationWithFallback" -> handleGetLocationWithFallback(call, result)
                     "sendSms" -> handleSendSms(call, result)
                     "callEmergency" -> handleCallEmergency(call, result)
+                    "getBatteryLevel" -> handleGetBatteryLevel(result)
                     "requestPermissions" -> handleRequestPermissions(result)
+                    "startEvidenceAudio" -> handleStartEvidenceAudio(result)
+                    "stopEvidenceAudio" -> handleStopEvidenceAudio(result)
+                    "speakOffline" -> handleSpeakOffline(call, result)
+                    "stopSpeaking" -> handleStopSpeaking(result)
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    override fun onDestroy() {
+        releaseRecorderSafely()
+        try {
+            tts?.stop()
+            tts?.shutdown()
+        } catch (_: Exception) {
+        }
+        tts = null
+        super.onDestroy()
+    }
+
+    private fun handleStartEvidenceAudio(result: MethodChannel.Result) {
+        if (!hasPermission(Manifest.permission.RECORD_AUDIO)) {
+            result.success(mapOf("status" to "DENIED"))
+            return
+        }
+        releaseRecorderSafely()
+        try {
+            val outFile = File(cacheDir, "safereach_ev_${System.currentTimeMillis()}.m4a")
+            val recorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                MediaRecorder(this)
+            } else {
+                @Suppress("DEPRECATION")
+                MediaRecorder()
+            }
+            recorder.setAudioSource(MediaRecorder.AudioSource.MIC)
+            recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            recorder.setAudioEncodingBitRate(32000)
+            recorder.setAudioSamplingRate(16000)
+            recorder.setOutputFile(outFile.absolutePath)
+            recorder.prepare()
+            recorder.start()
+
+            mediaRecorder = recorder
+            activeRecordingPath = outFile.absolutePath
+            result.success(
+                mapOf(
+                    "status" to "RECORDING",
+                    "path" to outFile.absolutePath
+                )
+            )
+        } catch (_: SecurityException) {
+            releaseRecorderSafely()
+            result.success(mapOf("status" to "DENIED"))
+        } catch (_: Exception) {
+            releaseRecorderSafely()
+            result.success(mapOf("status" to "UNAVAILABLE"))
+        }
+    }
+
+    private fun handleStopEvidenceAudio(result: MethodChannel.Result) {
+        val path = activeRecordingPath
+        releaseRecorderSafely()
+        result.success(path)
+    }
+
+    private fun releaseRecorderSafely() {
+        try {
+            mediaRecorder?.stop()
+        } catch (_: Exception) {
+        }
+        try {
+            mediaRecorder?.release()
+        } catch (_: Exception) {
+        }
+        mediaRecorder = null
+        activeRecordingPath = null
+    }
+
+    private fun handleSpeakOffline(call: MethodCall, result: MethodChannel.Result) {
+        val text = call.argument<String>("text")?.trim().orEmpty()
+        if (text.isEmpty()) {
+            result.success(false)
+            return
+        }
+        try {
+            if (tts == null) {
+                tts = TextToSpeech(this) { status ->
+                    ttsReady = status == TextToSpeech.SUCCESS
+                    if (ttsReady) {
+                        tts?.language = Locale.US
+                        tts?.setSpeechRate(0.96f)
+                        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "safereach_fake_call")
+                    }
+                }
+            } else if (ttsReady) {
+                tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "safereach_fake_call")
+            }
+            result.success(true)
+        } catch (_: Exception) {
+            result.success(false)
+        }
+    }
+
+    private fun handleStopSpeaking(result: MethodChannel.Result) {
+        try {
+            tts?.stop()
+        } catch (_: Exception) {
+        }
+        result.success(true)
+    }
+
+    private fun handleGetBatteryLevel(result: MethodChannel.Result) {
+        try {
+            val batteryManager = getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+            val level = batteryManager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            if (level != null && level in 0..100) {
+                result.success(level)
+            } else {
+                result.success(null)
+            }
+        } catch (_: Exception) {
+            result.success(null)
+        }
     }
 
     private fun handleRequestPermissions(result: MethodChannel.Result) {
@@ -277,27 +417,85 @@ class MainActivity : FlutterActivity() {
             return
         }
 
+        val smsManager: SmsManager? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            getSystemService(SmsManager::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            SmsManager.getDefault()
+        }
+
+        if (smsManager == null) {
+            result.success("FAILED_NO_SIM")
+            return
+        }
+
+        val reqId = smsRequestCounter.incrementAndGet()
+        val action = "$packageName.SMS_SENT_$reqId"
+        val completed = AtomicBoolean(false)
+        val handler = Handler(Looper.getMainLooper())
+
+        var receiver: BroadcastReceiver? = null
+
+        fun finish(status: String) {
+            if (completed.compareAndSet(false, true)) {
+                handler.removeCallbacksAndMessages(null)
+                receiver?.let {
+                    try {
+                        unregisterReceiver(it)
+                    } catch (_: Exception) {
+                    }
+                }
+                result.success(status)
+            }
+        }
+
+        receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                val status = when (resultCode) {
+                    Activity.RESULT_OK -> "SENT"
+                    SmsManager.RESULT_ERROR_NO_SERVICE,
+                    SmsManager.RESULT_ERROR_RADIO_OFF -> "FAILED_NO_SIM"
+                    else -> "ERROR"
+                }
+                finish(status)
+            }
+        }
+
         try {
-            val smsManager: SmsManager? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                getSystemService(SmsManager::class.java)
+            val filter = IntentFilter(action)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
             } else {
                 @Suppress("DEPRECATION")
-                SmsManager.getDefault()
+                registerReceiver(receiver, filter)
             }
 
-            if (smsManager == null) {
-                result.success("FAILED_NO_SIM")
-                return
-            }
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    PendingIntent.FLAG_IMMUTABLE
+                } else {
+                    0
+                }
+            val sentIntent = PendingIntent.getBroadcast(
+                this,
+                reqId,
+                Intent(action).setPackage(packageName),
+                flags
+            )
 
-            smsManager.sendTextMessage(phone, null, message, null, null)
-            result.success("SENT")
+            handler.postDelayed({
+                // If carrier broadcast is delayed beyond timeout, treat as queued/sent
+                // rather than hanging the emergency UI.
+                finish("SENT")
+            }, SMS_RECEIPT_TIMEOUT_MS)
+
+            smsManager.sendTextMessage(phone, null, message, sentIntent, null)
         } catch (_: SecurityException) {
-            result.success("FAILED_PERMISSION")
+            finish("FAILED_PERMISSION")
         } catch (_: IllegalArgumentException) {
-            result.success("ERROR")
+            finish("ERROR")
         } catch (_: Exception) {
-            result.success("ERROR")
+            finish("ERROR")
         }
     }
 

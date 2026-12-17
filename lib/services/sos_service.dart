@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -31,6 +33,71 @@ class LocationFix {
   }
 }
 
+/// Zero-network offline landmark resolver using bundled coordinates and
+/// Haversine distance. Adds human-readable context inside the <160-char SMS
+/// even when the recipient cannot open a map link.
+class OfflineLandmarkResolver {
+  static const List<({String name, double lat, double lng})> _landmarks =
+      <({String name, double lat, double lng})>[
+    // Yangon & Myanmar key urban centers
+    (name: 'Sule, Yangon', lat: 16.7745, lng: 96.1588),
+    (name: 'Shwedagon, Yangon', lat: 16.7984, lng: 96.1496),
+    (name: 'Hledan, Yangon', lat: 16.8260, lng: 96.1304),
+    (name: 'Inya Lake, Yangon', lat: 16.8342, lng: 96.1462),
+    (name: 'Yankin, Yangon', lat: 16.8355, lng: 96.1682),
+    (name: 'Tamwe, Yangon', lat: 16.8112, lng: 96.1763),
+    (name: 'Mandalay Central', lat: 21.9588, lng: 96.0891),
+    (name: 'Naypyidaw', lat: 19.7633, lng: 96.0785),
+    // Singapore demo & urban centers
+    (name: 'Central SG', lat: 1.3521, lng: 103.8198),
+    (name: 'Marina Bay, SG', lat: 1.2834, lng: 103.8607),
+    (name: 'Orchard, SG', lat: 1.3048, lng: 103.8318),
+    (name: 'Changi, SG', lat: 1.3644, lng: 103.9915),
+    // Regional hubs
+    (name: 'Bangkok Central', lat: 13.7563, lng: 100.5018),
+    (name: 'Kuala Lumpur', lat: 3.1390, lng: 101.6869),
+  ];
+
+  /// Returns a concise GSM-7 safe landmark label if within [maxDistanceKm].
+  static String? resolveNearest(
+    double latitude,
+    double longitude, {
+    double maxDistanceKm = 15.0,
+  }) {
+    String? bestName;
+    double bestDist = maxDistanceKm;
+
+    for (final landmark in _landmarks) {
+      final d = _haversineKm(latitude, longitude, landmark.lat, landmark.lng);
+      if (d <= bestDist) {
+        bestDist = d;
+        bestName = landmark.name;
+      }
+    }
+    return bestName;
+  }
+
+  static double _haversineKm(
+    double lat1,
+    double lon1,
+    double lat2,
+    double lon2,
+  ) {
+    const earthRadiusKm = 6371.0;
+    final dLat = _degToRad(lat2 - lat1);
+    final dLon = _degToRad(lon2 - lon1);
+    final a = math.sin(dLat / 2) * math.sin(dLat / 2) +
+        math.cos(_degToRad(lat1)) *
+            math.cos(_degToRad(lat2)) *
+            math.sin(dLon / 2) *
+            math.sin(dLon / 2);
+    final c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
+    return earthRadiusKm * c;
+  }
+
+  static double _degToRad(double deg) => deg * (math.pi / 180.0);
+}
+
 enum SmsStatus {
   sent,
   failedPermission,
@@ -55,13 +122,13 @@ enum SmsStatus {
   String get userMessage {
     switch (this) {
       case SmsStatus.sent:
-        return 'Dispatched via SmsManager';
+        return 'Confirmed via carrier SmsManager';
       case SmsStatus.failedPermission:
         return 'SEND_SMS permission missing — tap CALL NOW';
       case SmsStatus.failedNoSim:
-        return 'No active SIM detected — tap CALL NOW';
+        return 'No active SIM / carrier signal — tap CALL NOW';
       case SmsStatus.error:
-        return 'SMS dispatch error — tap CALL NOW';
+        return 'Carrier dispatch error — tap CALL NOW';
     }
   }
 
@@ -115,6 +182,12 @@ abstract class PlatformSosService {
   });
 
   Future<CallDispatchResult> callEmergency(String phone);
+
+  Future<int?> getBatteryLevel();
+
+  Future<bool> speakOffline(String text);
+
+  Future<void> stopSpeaking();
 
   Future<void> requestPermissions();
 }
@@ -206,6 +279,45 @@ class AndroidMethodChannelSosService implements PlatformSosService {
   }
 
   @override
+  Future<int?> getBatteryLevel() async {
+    try {
+      final level = await _channel.invokeMethod<int>('getBatteryLevel');
+      if (level != null && level >= 0 && level <= 100) return level;
+      return null;
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  @override
+  Future<bool> speakOffline(String text) async {
+    try {
+      final ok = await _channel.invokeMethod<bool>(
+        'speakOffline',
+        <String, dynamic>{'text': text},
+      );
+      return ok ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  @override
+  Future<void> stopSpeaking() async {
+    try {
+      await _channel.invokeMethod<dynamic>('stopSpeaking');
+    } on PlatformException {
+      // Ignore gracefully.
+    } on MissingPluginException {
+      // Ignore gracefully.
+    }
+  }
+
+  @override
   Future<void> requestPermissions() async {
     try {
       await _channel.invokeMethod<dynamic>('requestPermissions');
@@ -261,6 +373,15 @@ class MockWebSosService implements PlatformSosService {
     if (phone.trim().isEmpty) return CallDispatchResult.error;
     return CallDispatchResult.simulated;
   }
+
+  @override
+  Future<int?> getBatteryLevel() async => 24;
+
+  @override
+  Future<bool> speakOffline(String text) async => true;
+
+  @override
+  Future<void> stopSpeaking() async {}
 
   @override
   Future<void> requestPermissions() async {}

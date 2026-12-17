@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import 'evidence_vault_service.dart';
 import 'sos_service.dart';
 
 enum SosMode { idle, dispatching, active }
@@ -20,18 +21,24 @@ class OrchestratorLogEntry {
   final LogSeverity severity;
 }
 
-/// Lightweight agentic orchestrator for the SOS lifecycle.
-/// Observes connectivity, location availability, SMS dispatch status, and
-/// elapsed time without user confirmation, then adapts automatically.
+/// Closed-loop lightweight agentic orchestrator for the SOS lifecycle.
+/// Observes connectivity, GPS + offline landmark, battery %, real carrier
+/// SMS receipt, and elapsed time — automatically cascading to a backup
+/// emergency contact when needed.
 class SosOrchestrator extends ChangeNotifier {
   SosOrchestrator({
     PlatformSosService? sosService,
+    EvidenceVaultService? evidenceVaultService,
     this.escalationDelay = const Duration(seconds: 15),
+    this.evidenceSnapshotInterval = const Duration(seconds: 10),
     this.autoFollowUpSmsOnEscalation = true,
-  }) : _sosService = sosService ?? createPlatformSosService();
+  })  : _sosService = sosService ?? createPlatformSosService(),
+        _evidenceVault = evidenceVaultService ?? createEvidenceVaultService();
 
   final PlatformSosService _sosService;
+  final EvidenceVaultService _evidenceVault;
   final Duration escalationDelay;
+  final Duration evidenceSnapshotInterval;
   final bool autoFollowUpSmsOnEscalation;
 
   static const int maxSmsLength = 160;
@@ -43,15 +50,35 @@ class SosOrchestrator extends ChangeNotifier {
   SosMode _mode = SosMode.idle;
   bool _simulateNoData = false;
   bool _useDemoCoords = true;
+  bool _simulatePrimaryFailure = false;
+  bool _simulateRouteDeviation = false;
+  bool _isMyanmar = false;
+  bool _isStealthMode = false;
+
   String _emergencyPhone = '+65 9123 4567';
+  String _backupPhone = '+95 9 4210 8899';
 
   LocationFix? _lastLocation;
+  String? _nearestLandmark;
+  int? _batteryLevel;
   SmsStatus? _lastSmsStatus;
   String _smsPayload = '';
   bool _isEscalated = false;
   bool _followUpSmsSent = false;
+  bool _backupContactAlerted = false;
   int _activeSeconds = 0;
   int _sessionId = 0;
+
+  // Reach-Safe Dead Man's Switch Timer
+  Duration? _reachSafeRemaining;
+  Timer? _reachSafeTimer;
+
+  // Auto-Evidence Vault
+  final List<EvidenceClip> _vaultClips = <EvidenceClip>[];
+  bool _isCapturingEvidence = false;
+  int _snapshotCounter = 0;
+  Timer? _snapshotTimer;
+  bool _disposed = false;
 
   final List<OrchestratorLogEntry> _decisionLog = <OrchestratorLogEntry>[];
   Timer? _escalationTimer;
@@ -65,13 +92,41 @@ class SosOrchestrator extends ChangeNotifier {
 
   bool get simulateNoData => _simulateNoData;
   bool get useDemoCoords => _useDemoCoords;
+  bool get simulatePrimaryFailure => _simulatePrimaryFailure;
+  bool get simulateRouteDeviation => _simulateRouteDeviation;
+  bool get isMyanmar => _isMyanmar;
+  bool get isStealthMode => _isStealthMode;
+
+  bool get isReachSafeActive => _reachSafeRemaining != null;
+  Duration? get reachSafeRemaining => _reachSafeRemaining;
+
+  List<EvidenceClip> get vaultClips =>
+      List<EvidenceClip>.unmodifiable(_vaultClips);
+  bool get isCapturingEvidence => _isCapturingEvidence;
+  EvidenceSyncState get vaultOverallSyncState {
+    if (_vaultClips.isEmpty) {
+      return _simulateNoData
+          ? EvidenceSyncState.queuedOffline
+          : EvidenceSyncState.synced;
+    }
+    final hasQueued = _vaultClips
+        .any((c) => c.syncState == EvidenceSyncState.queuedOffline);
+    return hasQueued
+        ? EvidenceSyncState.queuedOffline
+        : EvidenceSyncState.synced;
+  }
+
   String get emergencyPhone => _emergencyPhone;
+  String get backupPhone => _backupPhone;
 
   LocationFix? get lastLocation => _lastLocation;
+  String? get nearestLandmark => _nearestLandmark;
+  int? get batteryLevel => _batteryLevel;
   SmsStatus? get lastSmsStatus => _lastSmsStatus;
   String get smsPayload => _smsPayload;
   bool get isEscalated => _isEscalated;
   bool get followUpSmsSent => _followUpSmsSent;
+  bool get backupContactAlerted => _backupContactAlerted;
   int get activeSeconds => _activeSeconds;
 
   List<OrchestratorLogEntry> get decisionLog =>
@@ -83,11 +138,82 @@ class SosOrchestrator extends ChangeNotifier {
     if (_simulateNoData == value) return;
     _simulateNoData = value;
     notifyListeners();
+    if (!value) {
+      _syncPendingVaultClips();
+    }
   }
 
   void setUseDemoCoords(bool value) {
     if (_useDemoCoords == value) return;
     _useDemoCoords = value;
+    notifyListeners();
+  }
+
+  void setSimulatePrimaryFailure(bool value) {
+    if (_simulatePrimaryFailure == value) return;
+    _simulatePrimaryFailure = value;
+    notifyListeners();
+  }
+
+  void setSimulateRouteDeviation(bool value) {
+    if (_simulateRouteDeviation == value) return;
+    _simulateRouteDeviation = value;
+    notifyListeners();
+    if (value && _mode == SosMode.idle) {
+      triggerSos(triggerReason: 'Route deviation detected');
+    }
+  }
+
+  void startReachSafeTimer(Duration duration) {
+    _reachSafeTimer?.cancel();
+    _reachSafeRemaining = duration;
+    notifyListeners();
+
+    _reachSafeTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      final remaining = _reachSafeRemaining;
+      if (remaining == null) {
+        _reachSafeTimer?.cancel();
+        return;
+      }
+      final next = remaining - const Duration(seconds: 1);
+      if (next <= Duration.zero) {
+        _reachSafeTimer?.cancel();
+        _reachSafeRemaining = null;
+        notifyListeners();
+        if (_mode == SosMode.idle) {
+          triggerSos(triggerReason: 'Reach-Safe timer expired (00:00)');
+        }
+      } else {
+        _reachSafeRemaining = next;
+        notifyListeners();
+      }
+    });
+  }
+
+  void extendReachSafeTimer(Duration extra) {
+    if (_reachSafeRemaining == null) return;
+    _reachSafeRemaining = _reachSafeRemaining! + extra;
+    notifyListeners();
+  }
+
+  void stopReachSafeTimer() {
+    _reachSafeTimer?.cancel();
+    _reachSafeTimer = null;
+    if (_reachSafeRemaining != null || _simulateRouteDeviation) {
+      _reachSafeRemaining = null;
+      _simulateRouteDeviation = false;
+      notifyListeners();
+    }
+  }
+
+  void toggleLanguage() {
+    _isMyanmar = !_isMyanmar;
+    notifyListeners();
+  }
+
+  void setStealthMode(bool value) {
+    if (_isStealthMode == value) return;
+    _isStealthMode = value;
     notifyListeners();
   }
 
@@ -98,88 +224,223 @@ class SosOrchestrator extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Builds a GSM-7 safe SMS payload guaranteed to stay under 160 characters.
-  static String buildSmsPayload(LocationFix? fix) {
-    final locationPart = fix != null ? fix.mapsUrl : _fallbackLocationSmsText;
-    final candidate = 'SOS! Need help. $locationPart';
+  void setBackupPhone(String phone) {
+    final trimmed = phone.trim();
+    if (trimmed == _backupPhone) return;
+    _backupPhone = trimmed;
+    notifyListeners();
+  }
+
+  /// Builds a GSM-7 safe SMS payload guaranteed to stay under 160 characters,
+  /// enriched with offline nearest landmark and battery % when available.
+  static String buildSmsPayload(
+    LocationFix? fix, {
+    int? batteryLevel,
+    String? landmark,
+  }) {
+    final batPart = batteryLevel != null ? ' Bat:$batteryLevel%' : '';
+    final String candidate;
+    if (fix != null) {
+      final nearPart =
+          (landmark != null && landmark.isNotEmpty) ? ' Near $landmark.' : '';
+      candidate = 'SOS!$nearPart$batPart ${fix.mapsUrl}';
+    } else {
+      candidate = 'SOS! Need help.$batPart $_fallbackLocationSmsText';
+    }
+
     if (candidate.length <= maxSmsLength) {
       return candidate;
     }
     return candidate.substring(0, maxSmsLength);
   }
 
-  Future<void> triggerSos() async {
+  Future<void> triggerSos({String? triggerReason}) async {
     if (_mode == SosMode.dispatching) return;
 
     _stopTimers();
+    _reachSafeTimer?.cancel();
+    _reachSafeTimer = null;
+    _reachSafeRemaining = null;
     final currentSession = ++_sessionId;
 
     _mode = SosMode.dispatching;
     _lastLocation = null;
+    _nearestLandmark = null;
+    _batteryLevel = null;
     _lastSmsStatus = null;
     _smsPayload = '';
     _isEscalated = false;
     _followUpSmsSent = false;
+    _backupContactAlerted = false;
+    _isStealthMode = false;
     _activeSeconds = 0;
     _decisionLog.clear();
 
     final networkState = _simulateNoData ? 'SMS ONLY' : 'ONLINE';
+    final reasonPrefix =
+        triggerReason != null ? '$triggerReason -> ' : 'Context: $networkState. ';
     _appendLog(
       '00:00',
-      'Context: $networkState. Assessing GPS (${_useDemoCoords ? 'demo coords' : 'hardware + fallback'})...',
-      LogSeverity.info,
+      '${reasonPrefix}Reading GPS, offline landmark & battery...',
+      triggerReason != null ? LogSeverity.warning : LogSeverity.info,
     );
     notifyListeners();
 
-    final fix = await _sosService.getLocationWithFallback(
-      useDemoCoords: _useDemoCoords,
-    );
+    final results = await Future.wait<dynamic>(<Future<dynamic>>[
+      _sosService.getLocationWithFallback(useDemoCoords: _useDemoCoords),
+      _sosService.getBatteryLevel(),
+    ]);
     if (currentSession != _sessionId) return;
 
-    _lastLocation = fix;
-    _smsPayload = buildSmsPayload(fix);
+    final fix = results[0] as LocationFix?;
+    final battery = results[1] as int?;
+    final landmark = fix != null
+        ? OfflineLandmarkResolver.resolveNearest(fix.latitude, fix.longitude)
+        : null;
 
+    _lastLocation = fix;
+    _batteryLevel = battery;
+    _nearestLandmark = landmark;
+    _smsPayload = buildSmsPayload(
+      fix,
+      batteryLevel: battery,
+      landmark: landmark,
+    );
+
+    final batTag = battery != null ? ' • Bat:$battery%' : '';
+    final triggerTag = triggerReason != null ? '$triggerReason -> ' : '';
     if (fix != null) {
+      final lmTag = landmark != null ? ' ($landmark)' : '';
       _replaceOrAppendAssessment(
         '00:00',
-        '$networkState + ${fix.sourceLabel} -> selected Maps link payload (${_smsPayload.length}/160).',
-        LogSeverity.info,
+        '$triggerTag$networkState + ${fix.sourceLabel}$lmTag$batTag -> ${_smsPayload.length}/160 GSM-7.',
+        triggerReason != null ? LogSeverity.warning : LogSeverity.info,
       );
     } else {
       _replaceOrAppendAssessment(
         '00:00',
-        '$networkState + GPS unavailable -> "$fallbackLocationLabel" payload.',
+        '$triggerTag$networkState + No GPS$batTag -> "$fallbackLocationLabel".',
         LogSeverity.warning,
       );
     }
     notifyListeners();
 
-    final smsStatus = await _sosService.sendSms(
-      phone: _emergencyPhone,
-      message: _smsPayload,
-    );
+    // Primary Contact #1 dispatch with carrier receipt verification
+    SmsStatus primaryStatus = _simulatePrimaryFailure
+        ? SmsStatus.error
+        : await _sosService.sendSms(
+            phone: _emergencyPhone,
+            message: _smsPayload,
+          );
     if (currentSession != _sessionId) return;
 
-    _lastSmsStatus = smsStatus;
+    _lastSmsStatus = primaryStatus;
     _mode = SosMode.active;
 
-    if (smsStatus.isSuccess) {
-      final modeSuffix = _simulateNoData ? ' over cellular SMS' : '';
+    if (primaryStatus.isSuccess) {
+      final modeSuffix = _simulateNoData ? ' (cellular SMS)' : '';
       _appendLog(
         '00:01',
-        'SMS SENT$modeSuffix to $_emergencyPhone. Surfacing CALL NOW.',
+        'Carrier confirmed SMS SENT$modeSuffix to #1 ($_emergencyPhone).',
         LogSeverity.success,
       );
+    } else if (_backupPhone.isNotEmpty && _backupPhone != _emergencyPhone) {
+      _appendLog(
+        '00:01',
+        'Primary #1 failed (${primaryStatus.wireCode}) -> cascading to Backup #2...',
+        LogSeverity.warning,
+      );
+      notifyListeners();
+
+      final backupStatus = await _sosService.sendSms(
+        phone: _backupPhone,
+        message: _smsPayload,
+      );
+      if (currentSession != _sessionId) return;
+
+      if (backupStatus.isSuccess) {
+        _backupContactAlerted = true;
+        _lastSmsStatus = SmsStatus.sent;
+        _appendLog(
+          '00:02',
+          'Failover succeeded: SMS SENT to Backup #2 ($_backupPhone).',
+          LogSeverity.success,
+        );
+      } else {
+        _lastSmsStatus = backupStatus;
+        _appendLog(
+          '00:02',
+          'Backup #2 also failed (${backupStatus.wireCode}) -> tap CALL NOW.',
+          LogSeverity.critical,
+        );
+      }
     } else {
       _appendLog(
         '00:01',
-        'SMS FAILED (${smsStatus.wireCode}) -> fallback to immediate CALL NOW.',
+        'SMS FAILED (${primaryStatus.wireCode}) -> elevating CALL NOW.',
         LogSeverity.critical,
       );
     }
 
     _startActiveTimers(currentSession);
+    _startEvidenceCapture(currentSession);
     notifyListeners();
+  }
+
+  Future<void> _startEvidenceCapture(int session) async {
+    _isCapturingEvidence = true;
+    final audioClip = await _evidenceVault.startSilentAudioCapture(
+      isOffline: _simulateNoData,
+    );
+    if (session != _sessionId || _mode != SosMode.active) return;
+
+    _vaultClips.insert(0, audioClip);
+    _appendLog(
+      '00:02',
+      'Evidence capture started -> encrypted chunk ${audioClip.syncState == EvidenceSyncState.synced ? 'synced' : 'queued'}.',
+      LogSeverity.info,
+    );
+    notifyListeners();
+
+    _snapshotTimer?.cancel();
+    _snapshotTimer = Timer.periodic(evidenceSnapshotInterval, (_) async {
+      if (session != _sessionId || _mode != SosMode.active) return;
+      final snap = await _evidenceVault.capturePeriodicSnapshot(
+        index: ++_snapshotCounter,
+        isOffline: _simulateNoData,
+      );
+      if (session != _sessionId || _mode != SosMode.active) return;
+      _vaultClips.insert(0, snap);
+      notifyListeners();
+    });
+  }
+
+  Future<void> _syncPendingVaultClips() async {
+    final pendingClips = _vaultClips
+        .where((c) => c.syncState == EvidenceSyncState.queuedOffline)
+        .toList();
+    if (pendingClips.isEmpty) return;
+
+    final results = await Future.wait<EvidenceSyncState>(
+      pendingClips.map(
+        (clip) => _evidenceVault.uploadEncryptedClip(
+          clip,
+          isOffline: _simulateNoData,
+        ),
+      ),
+    );
+    if (_disposed) return;
+
+    bool changed = false;
+    for (int k = 0; k < pendingClips.length; k++) {
+      final clipId = pendingClips[k].id;
+      final idx = _vaultClips.indexWhere((c) => c.id == clipId);
+      if (idx != -1 && _vaultClips[idx].syncState != results[k]) {
+        _vaultClips[idx] = _vaultClips[idx].copyWith(syncState: results[k]);
+        changed = true;
+      }
+    }
+    if (changed && !_disposed) notifyListeners();
   }
 
   Future<CallDispatchResult> callEmergency() async {
@@ -198,20 +459,34 @@ class SosOrchestrator extends ChangeNotifier {
   }
 
   Future<SmsStatus> cancelWithImSafe() async {
+    final notifyBackup = _backupContactAlerted && _backupPhone.isNotEmpty;
     _sessionId++;
     _stopTimers();
+    await _evidenceVault.stopAudioCapture();
+    _isCapturingEvidence = false;
+    _simulateRouteDeviation = false;
 
     final status = await _sosService.sendSms(
       phone: _emergencyPhone,
       message: safeFollowUpSms,
     );
+    if (notifyBackup) {
+      await _sosService.sendSms(
+        phone: _backupPhone,
+        message: safeFollowUpSms,
+      );
+    }
 
     _mode = SosMode.idle;
     _lastLocation = null;
+    _nearestLandmark = null;
+    _batteryLevel = null;
     _lastSmsStatus = null;
     _smsPayload = '';
     _isEscalated = false;
     _followUpSmsSent = false;
+    _backupContactAlerted = false;
+    _isStealthMode = false;
     _activeSeconds = 0;
     _decisionLog.clear();
     notifyListeners();
@@ -238,18 +513,31 @@ class SosOrchestrator extends ChangeNotifier {
       notifyListeners();
 
       if (autoFollowUpSmsOnEscalation && _lastSmsStatus == SmsStatus.sent) {
+        final targetPhone =
+            (!_backupContactAlerted && _backupPhone.isNotEmpty)
+                ? _backupPhone
+                : _emergencyPhone;
+        final isBackupCascade = targetPhone == _backupPhone &&
+            !_backupContactAlerted &&
+            _backupPhone.isNotEmpty;
+
         final followUp = await _sosService.sendSms(
-          phone: _emergencyPhone,
-          message: 'SOS ESCALATION: Still need help. Please call me now.',
+          phone: targetPhone,
+          message: isBackupCascade
+              ? 'SOS CASCADE: $_smsPayload'
+              : 'SOS ESCALATION: Still need help. Please call me now.',
         );
         if (session != _sessionId || _mode != SosMode.active) return;
         if (followUp.isSuccess) {
           _followUpSmsSent = true;
+          if (isBackupCascade) _backupContactAlerted = true;
           _appendLog(
             _formatElapsed(_activeSeconds < escalationDelay.inSeconds
                 ? escalationDelay.inSeconds
                 : _activeSeconds),
-            'Follow-up escalation SMS dispatched to $_emergencyPhone.',
+            isBackupCascade
+                ? 'Escalation cascaded to Backup #2 ($_backupPhone).'
+                : 'Follow-up escalation SMS sent to $_emergencyPhone.',
             LogSeverity.warning,
           );
           notifyListeners();
@@ -283,7 +571,6 @@ class SosOrchestrator extends ChangeNotifier {
         severity: severity,
       ),
     );
-    // Keep the live feed compact (4 entries max) for a clean single-screen HUD.
     if (_decisionLog.length > 4) {
       _decisionLog.removeAt(0);
     }
@@ -300,11 +587,17 @@ class SosOrchestrator extends ChangeNotifier {
     _escalationTimer = null;
     _tickerTimer?.cancel();
     _tickerTimer = null;
+    _snapshotTimer?.cancel();
+    _snapshotTimer = null;
   }
 
   @override
   void dispose() {
+    _disposed = true;
     _stopTimers();
+    _reachSafeTimer?.cancel();
+    _reachSafeTimer = null;
+    _evidenceVault.stopAudioCapture();
     super.dispose();
   }
 }

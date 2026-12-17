@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import 'services/evidence_vault_service.dart';
 import 'services/orchestrator.dart';
 import 'services/sos_service.dart';
+import 'widgets/fake_call_overlay.dart';
 import 'widgets/hold_button.dart';
 
 void main() {
@@ -70,6 +74,12 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
   late final bool _ownsOrchestrator;
   bool _quickActionsExpanded = false;
 
+  // Fake Call Escape state
+  FakeCallerPreset _selectedCaller = FakeCallerPreset.dad;
+  bool _showFakeCallOverlay = false;
+  int _fakeCallCountdown = 0;
+  Timer? _fakeCallTimer;
+
   @override
   void initState() {
     super.initState();
@@ -83,11 +93,402 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
 
   @override
   void dispose() {
+    _fakeCallTimer?.cancel();
     _orchestrator.removeListener(_onStateChanged);
     if (_ownsOrchestrator) {
       _orchestrator.dispose();
     }
     super.dispose();
+  }
+
+  void _scheduleFakeCall(FakeCallerPreset caller, int delaySeconds) {
+    _fakeCallTimer?.cancel();
+    setState(() {
+      _selectedCaller = caller;
+      _fakeCallCountdown = delaySeconds;
+    });
+
+    if (delaySeconds <= 0) {
+      setState(() => _showFakeCallOverlay = true);
+      return;
+    }
+
+    _showToast(
+      'Fake Call Scheduled',
+      '${caller.displayName} will call in ${delaySeconds}s.',
+      accent: _ocean,
+    );
+
+    _fakeCallTimer = Timer.periodic(const Duration(seconds: 1), (Timer t) {
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
+      if (_fakeCallCountdown <= 1) {
+        t.cancel();
+        setState(() {
+          _fakeCallCountdown = 0;
+          _showFakeCallOverlay = true;
+        });
+      } else {
+        setState(() => _fakeCallCountdown--);
+      }
+    });
+  }
+
+  void _openFakeCallSheet() {
+    FakeCallerPreset tempCaller = _selectedCaller;
+    int tempDelay = 0;
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: _surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        side: BorderSide(color: _border),
+      ),
+      builder: (BuildContext sheetContext) {
+        return StatefulBuilder(
+          builder: (BuildContext context, StateSetter setSheetState) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(22, 14, 22, 26),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF28486B),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Row(
+                    children: <Widget>[
+                      Icon(Icons.phone_callback_rounded,
+                          color: _ocean, size: 20),
+                      SizedBox(width: 9),
+                      Text(
+                        'AI Fake Call Escape',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    '100% offline realistic voice escape call.',
+                    style: TextStyle(color: _textMuted, fontSize: 11.5),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'CALLER',
+                    style: TextStyle(
+                      color: _textMuted,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.0,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: FakeCallerPreset.values.map((preset) {
+                      final selected = tempCaller == preset;
+                      return Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            label: Center(child: Text(preset.displayName)),
+                            selected: selected,
+                            selectedColor: _ocean.withValues(alpha: 0.28),
+                            backgroundColor: _bgDeep,
+                            side: BorderSide(
+                              color: selected ? _ocean : _border,
+                            ),
+                            labelStyle: TextStyle(
+                              color: selected ? Colors.white : _textMuted,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12.5,
+                            ),
+                            onSelected: (_) =>
+                                setSheetState(() => tempCaller = preset),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'TRIGGER DELAY',
+                    style: TextStyle(
+                      color: _textMuted,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.0,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: <int>[0, 10, 30].map((sec) {
+                      final selected = tempDelay == sec;
+                      return Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            label: Center(
+                              child: Text(sec == 0 ? 'Now' : '${sec}s'),
+                            ),
+                            selected: selected,
+                            selectedColor: _teal.withValues(alpha: 0.25),
+                            backgroundColor: _bgDeep,
+                            side: BorderSide(
+                              color: selected ? _teal : _border,
+                            ),
+                            labelStyle: TextStyle(
+                              color: selected ? Colors.white : _textMuted,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12.5,
+                            ),
+                            onSelected: (_) =>
+                                setSheetState(() => tempDelay = sec),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _ocean,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      onPressed: () {
+                        Navigator.of(sheetContext).pop();
+                        _scheduleFakeCall(tempCaller, tempDelay);
+                      },
+                      icon: const Icon(Icons.ring_volume_rounded, size: 18),
+                      label: Text(
+                        tempDelay == 0
+                            ? 'Ring Now (${tempCaller.displayName})'
+                            : 'Schedule in ${tempDelay}s (${tempCaller.displayName})',
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _openEvidenceVaultSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: _surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        side: BorderSide(color: _border),
+      ),
+      builder: (BuildContext sheetContext) {
+        final clips = _orchestrator.vaultClips;
+        final syncState = _orchestrator.vaultOverallSyncState;
+        final syncColor =
+            syncState == EvidenceSyncState.synced ? _teal : _amber;
+
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(22, 14, 22, 26),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF28486B),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: <Widget>[
+                  const Icon(Icons.lock_clock_rounded, color: _teal, size: 20),
+                  const SizedBox(width: 9),
+                  const Expanded(
+                    child: Text(
+                      'Auto-Evidence Vault',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: syncColor.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: syncColor.withValues(alpha: 0.5),
+                      ),
+                    ),
+                    child: Text(
+                      syncState.badgeLabel,
+                      style: TextStyle(
+                        color: syncColor,
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.6,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Encrypted ambient audio & low-res snapshots stored locally and synced when online.',
+                style: TextStyle(color: _textMuted, fontSize: 11.5),
+              ),
+              const SizedBox(height: 14),
+              if (clips.isEmpty)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: _bgDeep,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: _border),
+                  ),
+                  child: const Text(
+                    'No evidence captured yet. Trigger SOS to start silent encrypted capture.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: _textMuted, fontSize: 12),
+                  ),
+                )
+              else
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 280),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: clips.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (BuildContext context, int index) {
+                      final clip = clips[index];
+                      final isSynced =
+                          clip.syncState == EvidenceSyncState.synced;
+                      final badgeColor = isSynced ? _teal : _amber;
+                      final hh = clip.capturedAt.hour.toString().padLeft(2, '0');
+                      final mm =
+                          clip.capturedAt.minute.toString().padLeft(2, '0');
+                      final ss =
+                          clip.capturedAt.second.toString().padLeft(2, '0');
+                      return Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: _bgDeep,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: _border),
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: (clip.type == EvidenceClipType.audio
+                                        ? _crimson
+                                        : _ocean)
+                                    .withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Icon(
+                                clip.type == EvidenceClipType.audio
+                                    ? Icons.mic_rounded
+                                    : Icons.photo_camera_outlined,
+                                size: 17,
+                                color: clip.type == EvidenceClipType.audio
+                                    ? _crimson
+                                    : _ocean,
+                              ),
+                            ),
+                            const SizedBox(width: 11),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Text(
+                                    '${clip.id} · ${clip.label}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '$hh:$mm:$ss • ${clip.sizeKb} KB • ${clip.encryptedHash}',
+                                    style: const TextStyle(
+                                      color: _textMuted,
+                                      fontFamily: 'monospace',
+                                      fontSize: 10,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: badgeColor.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                clip.syncState.badgeLabel,
+                                style: TextStyle(
+                                  color: badgeColor,
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   void _onStateChanged() {
@@ -202,6 +603,9 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
     final phoneController = TextEditingController(
       text: _orchestrator.emergencyPhone,
     );
+    final backupController = TextEditingController(
+      text: _orchestrator.backupPhone,
+    );
 
     showModalBottomSheet<void>(
       context: context,
@@ -214,7 +618,7 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
       builder: (BuildContext sheetContext) {
         return StatefulBuilder(
           builder: (BuildContext context, StateSetter setSheetState) {
-            return Padding(
+            return SingleChildScrollView(
               padding: EdgeInsets.only(
                 left: 22,
                 right: 22,
@@ -269,7 +673,7 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                               ),
                             ),
                             Text(
-                              'Override network, GPS & contact for live demos',
+                              'Override network, GPS, failover & contacts',
                               style: TextStyle(
                                 color: _textMuted,
                                 fontSize: 11.5,
@@ -302,11 +706,11 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 18),
                   _GlassPanel(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
-                      vertical: 12,
+                      vertical: 10,
                     ),
                     child: Column(
                       children: <Widget>[
@@ -322,12 +726,12 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                             setSheetState(() {});
                           },
                         ),
-                        const Divider(color: _border, height: 22),
+                        const Divider(color: _border, height: 18),
                         _DemoToggleRow(
                           icon: Icons.my_location_rounded,
                           iconColor: _teal,
                           title: 'Use Demo Coords',
-                          subtitle: 'Instant fix (1.3521, 103.8198)',
+                          subtitle: 'Instant fix + offline landmark',
                           value: _orchestrator.useDemoCoords,
                           activeColor: _teal,
                           onChanged: (bool val) {
@@ -335,63 +739,140 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                             setSheetState(() {});
                           },
                         ),
+                        const Divider(color: _border, height: 18),
+                        _DemoToggleRow(
+                          icon: Icons.sync_problem_rounded,
+                          iconColor: _crimson,
+                          title: 'Simulate #1 Carrier Fail',
+                          subtitle: 'Tests closed-loop Backup #2 cascade',
+                          value: _orchestrator.simulatePrimaryFailure,
+                          activeColor: _crimson,
+                          onChanged: (bool val) {
+                            _orchestrator.setSimulatePrimaryFailure(val);
+                            setSheetState(() {});
+                          },
+                        ),
+                        const Divider(color: _border, height: 18),
+                        _DemoToggleRow(
+                          icon: Icons.alt_route_rounded,
+                          iconColor: _amber,
+                          title: 'Simulate Route Deviation',
+                          subtitle: 'Auto-fires Dead Man Switch SOS',
+                          value: _orchestrator.simulateRouteDeviation,
+                          activeColor: _amber,
+                          onChanged: (bool val) {
+                            _orchestrator.setSimulateRouteDeviation(val);
+                            setSheetState(() {});
+                            if (val) {
+                              Navigator.of(sheetContext).pop();
+                            }
+                          },
+                        ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF7DD3FC),
+                            side: const BorderSide(color: _border),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            padding: const EdgeInsets.symmetric(vertical: 11),
+                          ),
+                          onPressed: () {
+                            Navigator.of(sheetContext).pop();
+                            _openEvidenceVaultSheet();
+                          },
+                          icon: const Icon(Icons.lock_clock_rounded, size: 16),
+                          label: Text(
+                            'View Vault (${_orchestrator.vaultClips.length})',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF5EEAD4),
+                            side: const BorderSide(color: _border),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            padding: const EdgeInsets.symmetric(vertical: 11),
+                          ),
+                          onPressed: () {
+                            Navigator.of(sheetContext).pop();
+                            _scheduleFakeCall(_selectedCaller, 0);
+                          },
+                          icon:
+                              const Icon(Icons.phone_callback_rounded, size: 16),
+                          label: const Text(
+                            'Fake Call Now',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
                   const Text(
-                    'EMERGENCY CONTACT NUMBER',
+                    'PRIMARY CONTACT (#1)',
                     style: TextStyle(
                       color: _textMuted,
-                      fontSize: 10.5,
+                      fontSize: 10,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 1.0,
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: phoneController,
+                    keyboardType: TextInputType.phone,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    decoration: _phoneInputDecoration('+65 9123 4567'),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'BACKUP CASCADE CONTACT (#2)',
+                    style: TextStyle(
+                      color: _textMuted,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.0,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
                   Row(
                     children: <Widget>[
                       Expanded(
                         child: TextField(
-                          controller: phoneController,
+                          controller: backupController,
                           keyboardType: TextInputType.phone,
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 14.5,
+                            fontSize: 14,
                             fontWeight: FontWeight.w700,
                           ),
-                          decoration: InputDecoration(
-                            isDense: true,
-                            hintText: '+65 9123 4567',
-                            hintStyle: const TextStyle(
-                              color: Color(0xFF4F6D8F),
-                            ),
-                            prefixIcon: const Icon(
-                              Icons.phone_outlined,
-                              size: 18,
-                              color: _textMuted,
-                            ),
-                            filled: true,
-                            fillColor: _bgDeep,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 13,
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: const BorderSide(color: _border),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: const BorderSide(color: _border),
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: const BorderSide(color: _ocean),
-                            ),
-                          ),
-                          onSubmitted: (String value) {
-                            _orchestrator.setEmergencyPhone(value);
+                          decoration: _phoneInputDecoration('+95 9 4210 8899'),
+                          onSubmitted: (_) {
+                            _orchestrator.setEmergencyPhone(phoneController.text);
+                            _orchestrator.setBackupPhone(backupController.text);
                             Navigator.of(sheetContext).pop();
                           },
                         ),
@@ -411,6 +892,7 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                         ),
                         onPressed: () {
                           _orchestrator.setEmergencyPhone(phoneController.text);
+                          _orchestrator.setBackupPhone(backupController.text);
                           Navigator.of(sheetContext).pop();
                         },
                         child: const Text(
@@ -426,7 +908,38 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
           },
         );
       },
-    ).whenComplete(phoneController.dispose);
+    ).whenComplete(() {
+      phoneController.dispose();
+      backupController.dispose();
+    });
+  }
+
+  InputDecoration _phoneInputDecoration(String hint) {
+    return InputDecoration(
+      isDense: true,
+      hintText: hint,
+      hintStyle: const TextStyle(color: Color(0xFF4F6D8F)),
+      prefixIcon: const Icon(
+        Icons.phone_outlined,
+        size: 18,
+        color: _textMuted,
+      ),
+      filled: true,
+      fillColor: _bgDeep,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: _border),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: _border),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: _ocean),
+      ),
+    );
   }
 
   @override
@@ -522,6 +1035,10 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                                           : _buildIdleView(),
                                     ),
                                   ),
+                                  if (_orchestrator.isIdle) ...<Widget>[
+                                    _buildReachSafeAndFakeCallBar(),
+                                    const SizedBox(height: 10),
+                                  ],
                                   _buildQuickActionCard(),
                                 ],
                               ),
@@ -535,6 +1052,65 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
               ),
             ),
           ),
+          // Realistic Fake Call full-screen overlay
+          if (_showFakeCallOverlay)
+            Positioned.fill(
+              child: FakeCallOverlay(
+                caller: _selectedCaller,
+                sosService: _orchestrator.sosService,
+                onDismiss: () {
+                  if (mounted) {
+                    setState(() => _showFakeCallOverlay = false);
+                  }
+                },
+              ),
+            ),
+          // Ultra-discreet Stealth Dim overlay during Active SOS
+          if (_orchestrator.isActive && _orchestrator.isStealthMode)
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _orchestrator.setStealthMode(false),
+                child: Container(
+                  color: const Color(0xFA02050A),
+                  child: SafeArea(
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Icon(
+                            Icons.visibility_off_rounded,
+                            size: 26,
+                            color: Colors.white.withValues(alpha: 0.2),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            '00:${_orchestrator.activeSeconds.toString().padLeft(2, '0')}',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.35),
+                              fontFamily: 'monospace',
+                              fontSize: 28,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 3,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            _orchestrator.isMyanmar
+                                ? 'မျက်နှာပြင်ပြန်ဖော်ရန် နှိပ်ပါ'
+                                : 'Stealth active • Tap anywhere to reveal',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.24),
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -542,17 +1118,20 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
 
   Widget _buildTopHeader() {
     final isOffline = _orchestrator.simulateNoData;
+    final my = _orchestrator.isMyanmar;
     final statusColor = isOffline ? _amber : _teal;
-    final statusLabel = isOffline ? 'SMS ONLY' : 'ONLINE';
+    final statusLabel = isOffline
+        ? (my ? 'SMS သာ' : 'SMS ONLY')
+        : (my ? 'အွန်လိုင်း' : 'ONLINE');
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 10),
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
       child: Row(
         children: <Widget>[
           // Luminous emblem badge
           Container(
-            width: 38,
-            height: 38,
+            width: 36,
+            height: 36,
             padding: const EdgeInsets.all(2),
             decoration: BoxDecoration(
               shape: BoxShape.circle,
@@ -575,36 +1154,62 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
               ),
             ),
           ),
-          const SizedBox(width: 11),
-          const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Text(
-                'SAFEREACH',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 15.5,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 1.5,
-                  height: 1.05,
+          const SizedBox(width: 9),
+          const Flexible(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  'SAFEREACH',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1.3,
+                    height: 1.05,
+                  ),
                 ),
-              ),
-              SizedBox(height: 1),
-              Text(
-                'ဘေးကင်းလက်လှမ်း',
-                style: TextStyle(
-                  color: Color(0xFF7FB8D8),
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.w600,
+                SizedBox(height: 1),
+                Text(
+                  'ဘေးကင်းလက်လှမ်း',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Color(0xFF7FB8D8),
+                    fontSize: 9,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-          const Spacer(),
+          const SizedBox(width: 6),
+          // 1-tap EN / Myanmar bilingual switcher
+          InkWell(
+            onTap: _orchestrator.toggleLanguage,
+            borderRadius: BorderRadius.circular(999),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+              decoration: BoxDecoration(
+                color: _surface.withValues(alpha: 0.9),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: _border),
+              ),
+              child: Text(
+                my ? 'EN' : 'မြန်မာ',
+                style: const TextStyle(
+                  color: Color(0xFF7DD3FC),
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
           // Live status telemetry pill
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
             decoration: BoxDecoration(
               color: statusColor.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(999),
@@ -614,8 +1219,8 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 Container(
-                  width: 7,
-                  height: 7,
+                  width: 6.5,
+                  height: 6.5,
                   decoration: BoxDecoration(
                     color: statusColor,
                     shape: BoxShape.circle,
@@ -627,20 +1232,20 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 5),
                 Text(
                   statusLabel,
                   style: TextStyle(
                     color: statusColor,
-                    fontSize: 10.5,
+                    fontSize: 10,
                     fontWeight: FontWeight.w800,
-                    letterSpacing: 0.8,
+                    letterSpacing: 0.6,
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
           // Demo Controls button
           IconButton(
             tooltip: 'Demo Controls',
@@ -649,10 +1254,10 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
               backgroundColor: _surface.withValues(alpha: 0.9),
               foregroundColor: const Color(0xFFCBD5E1),
               side: const BorderSide(color: _border),
-              minimumSize: const Size(38, 38),
+              minimumSize: const Size(34, 34),
               padding: EdgeInsets.zero,
             ),
-            icon: const Icon(Icons.tune_rounded, size: 18),
+            icon: const Icon(Icons.tune_rounded, size: 17),
           ),
         ],
       ),
@@ -769,6 +1374,7 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
   }
 
   Widget _buildIdleView() {
+    final my = _orchestrator.isMyanmar;
     return Column(
       key: const ValueKey<String>('idle_view'),
       mainAxisAlignment: MainAxisAlignment.center,
@@ -776,6 +1382,10 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
         HoldSosButton(
           isDispatching: _orchestrator.isDispatching,
           onTriggered: _orchestrator.triggerSos,
+          idleLabel: my ? 'SOS ဖိထားပါ' : 'HOLD SOS',
+          holdingLabel: my ? 'ပို့နေသည်...' : 'CHARGING',
+          subLabel: my ? '၁.၅ စက္ကန့်ဖိပါ' : '1.5s HOLD',
+          dispatchingLabel: my ? 'ပို့ဆောင်နေသည်' : 'DISPATCHING',
         ),
         const SizedBox(height: 18),
         // Compact telemetry readiness chips
@@ -787,7 +1397,7 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
             _TelemetryChip(
               icon: Icons.my_location_rounded,
               label: _orchestrator.useDemoCoords
-                  ? 'DEMO GPS READY'
+                  ? 'DEMO GPS + LANDMARK'
                   : 'GPS + FALLBACK',
               color: _teal,
             ),
@@ -795,16 +1405,18 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
               icon: Icons.sms_outlined,
               label: _orchestrator.simulateNoData
                   ? 'OFFLINE CELLULAR SMS'
-                  : 'DIRECT SMS CHANNEL',
+                  : '2-CONTACT CASCADE',
               color: _orchestrator.simulateNoData ? _amber : _ocean,
             ),
           ],
         ),
         const SizedBox(height: 12),
-        const Text(
-          'Press & hold 1.5s to transmit location SMS,\nthen unlock immediate one-tap voice call.',
+        Text(
+          my
+              ? 'တည်နေရာနှင့် ဘက်ထရီ SMS ပို့ရန် ၁.၅ စက္ကန့်ဖိထားပါ။\nထို့နောက် တစ်ချက်နှိပ် ဖုန်းခေါ်ဆိုနိုင်ပါသည်။'
+              : 'Press & hold 1.5s to transmit GPS + battery SMS,\nthen unlock immediate one-tap voice call.',
           textAlign: TextAlign.center,
-          style: TextStyle(
+          style: const TextStyle(
             color: _textMuted,
             fontSize: 12,
             height: 1.5,
@@ -815,15 +1427,23 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
   }
 
   Widget _buildActiveSosView() {
+    final my = _orchestrator.isMyanmar;
     final smsStatus = _orchestrator.lastSmsStatus ?? SmsStatus.error;
     final smsOk = smsStatus.isSuccess;
     final isEscalated = _orchestrator.isEscalated;
     final bannerColor = smsOk ? _teal : _crimson;
     final bannerTitle = smsOk
-        ? (_orchestrator.simulateNoData ? 'SMS SENT · OFFLINE' : 'SMS SENT')
-        : 'SMS FAILED — TAP TO CALL';
+        ? (_orchestrator.backupContactAlerted &&
+                _orchestrator.simulatePrimaryFailure
+            ? (my ? 'အရန်ဖုန်း #2 သို့ ပို့ပြီး' : 'FAILOVER #2 SENT')
+            : (_orchestrator.simulateNoData
+                ? (my ? 'SMS ပို့ပြီး · အော့ဖ်လိုင်း' : 'SMS SENT · OFFLINE')
+                : (my ? 'SMS ပို့ပြီး' : 'SMS SENT')))
+        : (my ? 'SMS မအောင်မြင် — ဖုန်းခေါ်ပါ' : 'SMS FAILED — TAP TO CALL');
     final bannerSubtitle = smsOk
-        ? 'Delivered to ${_orchestrator.emergencyPhone} via SmsManager'
+        ? (_orchestrator.backupContactAlerted
+            ? 'Alerted #1 & Backup #2 (${_orchestrator.backupPhone})'
+            : 'Confirmed via carrier to ${_orchestrator.emergencyPhone}')
         : smsStatus.userMessage;
 
     final highlightCall = isEscalated || !smsOk;
@@ -907,6 +1527,17 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                         ],
                       ),
                     ),
+                    IconButton(
+                      tooltip: 'Stealth Dim Mode',
+                      onPressed: () => _orchestrator.setStealthMode(true),
+                      style: IconButton.styleFrom(
+                        backgroundColor: _bgDeep.withValues(alpha: 0.45),
+                        foregroundColor: const Color(0xFFCBD5E1),
+                        minimumSize: const Size(34, 34),
+                        padding: EdgeInsets.zero,
+                      ),
+                      icon: const Icon(Icons.visibility_off_outlined, size: 17),
+                    ),
                   ],
                 ),
               ),
@@ -970,6 +1601,82 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                         ),
                       ),
                     ),
+                    const SizedBox(height: 9),
+                    // Compact Auto-Evidence Vault status + View Vault chip
+                    Row(
+                      children: <Widget>[
+                        Icon(
+                          Icons.fiber_manual_record_rounded,
+                          size: 9,
+                          color: _orchestrator.isCapturingEvidence
+                              ? _crimson
+                              : _textMuted,
+                        ),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            'VAULT · ${_orchestrator.vaultClips.length} encrypted',
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: _textMuted,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: (_orchestrator.vaultOverallSyncState ==
+                                        EvidenceSyncState.synced
+                                    ? _teal
+                                    : _amber)
+                                .withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            _orchestrator.vaultOverallSyncState.badgeLabel,
+                            style: TextStyle(
+                              color: _orchestrator.vaultOverallSyncState ==
+                                      EvidenceSyncState.synced
+                                  ? const Color(0xFF5EEAD4)
+                                  : _amber,
+                              fontSize: 9,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 7),
+                        InkWell(
+                          onTap: _openEvidenceVaultSheet,
+                          borderRadius: BorderRadius.circular(8),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _ocean.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: _ocean.withValues(alpha: 0.45),
+                              ),
+                            ),
+                            child: const Text(
+                              'View Vault',
+                              style: TextStyle(
+                                color: Color(0xFF7DD3FC),
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -1030,7 +1737,11 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         Text(
-                          isEscalated ? 'ESCALATED — CALL NOW' : 'CALL NOW',
+                          isEscalated
+                              ? (my
+                                  ? 'အရေးပေါ် — ယခုဖုန်းခေါ်ပါ'
+                                  : 'ESCALATED — CALL NOW')
+                              : (my ? 'ယခုဖုန်းခေါ်ပါ' : 'CALL NOW'),
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 15.5,
@@ -1176,12 +1887,205 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
         const SizedBox(height: 12),
 
         // Hold I'm Safe to Cancel (1.5s)
-        HoldSafeButton(onConfirmed: _handleSafeCancel),
+        HoldSafeButton(
+          onConfirmed: _handleSafeCancel,
+          idleLabel: my
+              ? '၁.၅ စက္ကန့်ဖိ — ဘေးကင်းပြီ (SMS ပို့)'
+              : "Hold 1.5s — I'm Safe (Send SMS)",
+          holdingLabel: my
+              ? 'ဘေးကင်းကြောင်း အတည်ပြုရန် ဆက်ဖိထားပါ...'
+              : 'Keep holding to confirm safe...',
+        ),
       ],
     );
   }
 
+  Widget _buildReachSafeAndFakeCallBar() {
+    final remaining = _orchestrator.reachSafeRemaining;
+    final isTimerOn = remaining != null;
+
+    String formatTimer(Duration d) {
+      final mins = d.inMinutes.toString().padLeft(2, '0');
+      final secs = (d.inSeconds % 60).toString().padLeft(2, '0');
+      return '$mins:$secs';
+    }
+
+    return _GlassPanel(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      borderColor: isTimerOn ? _amber.withValues(alpha: 0.55) : _border,
+      child: Row(
+        children: <Widget>[
+          Icon(
+            isTimerOn ? Icons.timer_rounded : Icons.timer_outlined,
+            size: 16,
+            color: isTimerOn ? _amber : _teal,
+          ),
+          const SizedBox(width: 7),
+          if (!isTimerOn) ...<Widget>[
+            const Text(
+              'Reach-Safe',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(width: 7),
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: <int>[10, 20, 30].map((mins) {
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 5),
+                      child: InkWell(
+                        onTap: () => _orchestrator
+                            .startReachSafeTimer(Duration(minutes: mins)),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _bgDeep,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: _border),
+                          ),
+                          child: Text(
+                            '${mins}m',
+                            style: const TextStyle(
+                              color: Color(0xFFCBD5E1),
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ),
+          ] else ...<Widget>[
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: <Widget>[
+                    Text(
+                      formatTimer(remaining),
+                      style: const TextStyle(
+                        color: _amber,
+                        fontFamily: 'monospace',
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(width: 7),
+                    InkWell(
+                      onTap: () => _orchestrator
+                          .extendReachSafeTimer(const Duration(minutes: 5)),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _ocean.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: _ocean.withValues(alpha: 0.45),
+                          ),
+                        ),
+                        child: const Text(
+                          '+5m',
+                          style: TextStyle(
+                            color: Color(0xFF7DD3FC),
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    InkWell(
+                      onTap: _orchestrator.stopReachSafeTimer,
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _teal.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: _teal.withValues(alpha: 0.45),
+                          ),
+                        ),
+                        child: const Text(
+                          "I'm Safe",
+                          style: TextStyle(
+                            color: Color(0xFF5EEAD4),
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(width: 6),
+          // Discreet Fake Call button
+          InkWell(
+            onTap: _openFakeCallSheet,
+            borderRadius: BorderRadius.circular(999),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+              decoration: BoxDecoration(
+                color: _surfaceElevated,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: _fakeCallCountdown > 0
+                      ? _ocean
+                      : _border,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  const Icon(
+                    Icons.phone_callback_rounded,
+                    size: 13,
+                    color: Color(0xFF7DD3FC),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    _fakeCallCountdown > 0
+                        ? '${_fakeCallCountdown}s'
+                        : 'Fake Call',
+                    style: const TextStyle(
+                      color: Color(0xFFE2E8F0),
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildQuickActionCard() {
+    final my = _orchestrator.isMyanmar;
     return Material(
       color: _surface.withValues(alpha: 0.86),
       clipBehavior: Clip.antiAlias,
@@ -1208,11 +2112,11 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
                 color: _amber,
               ),
               const SizedBox(width: 9),
-              const Flexible(
+              Flexible(
                 child: Text(
-                  'Offline Quick-Action Card',
+                  my ? 'အော့ဖ်လိုင်း လမ်းညွှန်ချက်' : 'Offline Quick-Action Card',
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
+                  style: const TextStyle(
                     color: Colors.white,
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
@@ -1238,20 +2142,26 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
               ),
             ],
           ),
-          children: const <Widget>[
+          children: <Widget>[
             _QuickActionBullet(
               index: '01',
-              text: 'Move to a lit, populated area.',
+              text: my
+                  ? 'အလင်းရောင်ရှိပြီး လူစည်ကားသောနေရာသို့ ရွှေ့ပါ။'
+                  : 'Move to a lit, populated area.',
             ),
-            SizedBox(height: 8),
+            const SizedBox(height: 8),
             _QuickActionBullet(
               index: '02',
-              text: 'Stay on the line with your emergency contact.',
+              text: my
+                  ? 'အရေးပေါ်ဆက်သွယ်သူနှင့် ဖုန်းလိုင်းဆက်တိုက်ပြောနေပါ။'
+                  : 'Stay on the line with your emergency contact.',
             ),
-            SizedBox(height: 8),
+            const SizedBox(height: 8),
             _QuickActionBullet(
               index: '03',
-              text: 'Share the nearest landmark if GPS drifts.',
+              text: my
+                  ? 'GPS တိမ်းစောင်းပါက အနီးဆုံးထင်ရှားသောနေရာကို ပြောပြပါ။'
+                  : 'Share the nearest landmark if GPS drifts.',
             ),
           ],
         ),
