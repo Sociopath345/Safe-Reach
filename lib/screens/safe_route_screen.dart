@@ -1,6 +1,13 @@
+import 'dart:async';
+
+import 'package:flutter_tts/flutter_tts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:maplibre/maplibre.dart';
+import 'package:speech_to_text/speech_to_text.dart';
 
+import '../services/assistant_service.dart';
+import '../services/place_search_service.dart';
+import '../services/night_safety_service.dart';
 import '../services/route_service.dart';
 
 class SafeRouteScreen extends StatefulWidget {
@@ -14,25 +21,187 @@ class SafeRouteScreen extends StatefulWidget {
 
 class _SafeRouteScreenState extends State<SafeRouteScreen> {
   final RouteService _routeService = createRouteService();
+  final PlaceSearchService _searchService = createPlaceSearchService();
+  final NightSafetyService _nightSafetyService = createNightSafetyService();
+  final AssistantService? _assistantService = createAssistantService();
+  final SpeechToText _speech = SpeechToText();
+  final FlutterTts _tts = FlutterTts();
+  final TextEditingController _searchController = TextEditingController();
+  Timer? _searchDebounce;
+  List<PlaceSearchResult> _searchResults = const <PlaceSearchResult>[];
+  bool _isSearching = false;
+  bool _speechReady = false;
+  bool _isListening = false;
+  bool _assistantBusy = false;
+  String? _assistantMessage;
+  GeoPoint _destination = DemoRouteService.defaultDestination;
   RoutePlan? _plan;
+  NightLightGrid? _nightGrid;
   Object? _error;
 
   @override
   void initState() {
     super.initState();
     _loadRoute();
+    _loadNightGrid();
+    _initializeSpeech();
+  }
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    _searchController.dispose();
+    _speech.stop();
+    _tts.stop();
+    super.dispose();
+  }
+
+  Future<void> _initializeSpeech() async {
+    final ready = await _speech.initialize(
+      onStatus: (status) {
+        if (mounted && status == 'notListening') {
+          setState(() => _isListening = false);
+        }
+      },
+      onError: (_) {
+        if (mounted) setState(() => _isListening = false);
+      },
+    );
+    if (mounted) setState(() => _speechReady = ready);
+  }
+
+  Future<void> _toggleVoice() async {
+    if (_isListening) {
+      await _speech.stop();
+      if (mounted) setState(() => _isListening = false);
+      return;
+    }
+    if (!_speechReady) {
+      if (mounted) {
+        setState(
+          () => _assistantMessage =
+              'Microphone permission is not available on this device.',
+        );
+      }
+      return;
+    }
+    await _tts.stop();
+    if (mounted) {
+      setState(() {
+        _isListening = true;
+        _assistantMessage = 'Listening…';
+      });
+    }
+    await _speech.listen(
+      listenOptions: SpeechListenOptions(
+        listenFor: Duration(seconds: 12),
+        pauseFor: Duration(seconds: 3),
+        partialResults: false,
+      ),
+      onResult: (result) {
+        if (result.finalResult) _askAssistant(result.recognizedWords);
+      },
+    );
+  }
+
+  Future<void> _askAssistant(String transcript) async {
+    await _speech.stop();
+    if (mounted) {
+      setState(() {
+        _isListening = false;
+        _assistantBusy = true;
+        _assistantMessage = 'Thinking…';
+      });
+    }
+    if (_assistantService == null) {
+      if (mounted) {
+        setState(() {
+          _assistantBusy = false;
+          _assistantMessage = 'JARVIS is ready when the secure assistant endpoint is connected.';
+        });
+      }
+      return;
+    }
+    try {
+      final answer = await _assistantService.ask(
+        transcript: transcript,
+        plan: _plan,
+      );
+      await _tts.speak(answer);
+      if (mounted) {
+        setState(() {
+          _assistantBusy = false;
+          _assistantMessage = answer;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _assistantBusy = false;
+          _assistantMessage = 'JARVIS is unavailable. SOS and safe-point details remain available.';
+        });
+      }
+    }
   }
 
   Future<void> _loadRoute() async {
+    final destination = _destination;
     try {
       final plan = await _routeService.walkingRoute(
         origin: DemoRouteService.defaultOrigin,
-        destination: DemoRouteService.defaultDestination,
+        destination: destination,
       );
       if (mounted) setState(() => _plan = plan);
     } catch (error) {
       if (mounted) setState(() => _error = error);
     }
+  }
+
+  Future<void> _loadNightGrid() async {
+    final grid = await _nightSafetyService.loadGrid();
+    if (mounted) setState(() => _nightGrid = grid);
+  }
+
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 300), () async {
+      final query = value.trim();
+      if (query.length < 2) {
+        if (mounted) {
+          setState(() => _searchResults = const <PlaceSearchResult>[]);
+        }
+        return;
+      }
+      setState(() => _isSearching = true);
+      try {
+        final results = await _searchService.search(query);
+        if (mounted) {
+          setState(() {
+            _searchResults = results;
+            _isSearching = false;
+          });
+        }
+      } catch (_) {
+        final demoResults = await DemoPlaceSearchService().search(query);
+        if (mounted) {
+          setState(() {
+            _searchResults = demoResults;
+            _isSearching = false;
+          });
+        }
+      }
+    });
+  }
+
+  void _selectDestination(PlaceSearchResult place) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _destination = place.location;
+      _searchController.text = place.label;
+      _searchResults = const <PlaceSearchResult>[];
+      _plan = null;
+    });
+    _loadRoute();
   }
 
   @override
@@ -64,22 +233,113 @@ class _SafeRouteScreenState extends State<SafeRouteScreen> {
                       style: const TextStyle(color: Colors.white),
                     ),
             )
-          : _RouteBody(plan: plan, onSos: widget.onSos),
+          : _RouteBody(
+              plan: plan,
+              onSos: widget.onSos,
+              searchController: _searchController,
+              searchResults: _searchResults,
+              isSearching: _isSearching,
+              onSearchChanged: _onSearchChanged,
+              onDestinationSelected: _selectDestination,
+              nightGrid: _nightGrid,
+              isListening: _isListening,
+              assistantBusy: _assistantBusy,
+              assistantMessage: _assistantMessage,
+              onVoicePressed: _toggleVoice,
+            ),
     );
   }
 }
 
 class _RouteBody extends StatelessWidget {
-  const _RouteBody({required this.plan, required this.onSos});
+  const _RouteBody({
+    required this.plan,
+    required this.onSos,
+    required this.searchController,
+    required this.searchResults,
+    required this.isSearching,
+    required this.onSearchChanged,
+    required this.onDestinationSelected,
+    required this.nightGrid,
+    required this.isListening,
+    required this.assistantBusy,
+    required this.assistantMessage,
+    required this.onVoicePressed,
+  });
 
   final RoutePlan plan;
   final VoidCallback onSos;
+  final TextEditingController searchController;
+  final List<PlaceSearchResult> searchResults;
+  final bool isSearching;
+  final ValueChanged<String> onSearchChanged;
+  final ValueChanged<PlaceSearchResult> onDestinationSelected;
+  final NightLightGrid? nightGrid;
+  final bool isListening;
+  final bool assistantBusy;
+  final String? assistantMessage;
+  final VoidCallback onVoicePressed;
 
   @override
   Widget build(BuildContext context) {
     final route = plan.primaryRoute;
     return Column(
       children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+          child: Column(
+            children: <Widget>[
+              TextField(
+                controller: searchController,
+                onChanged: onSearchChanged,
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                  hintText: 'Search a destination in Yangon',
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  suffixIcon: isSearching
+                      ? const Padding(
+                          padding: EdgeInsets.all(13),
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.place_outlined),
+                  filled: true,
+                  fillColor: const Color(0xFF10232A),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+              if (searchResults.isNotEmpty)
+                Container(
+                  constraints: const BoxConstraints(maxHeight: 150),
+                  margin: const EdgeInsets.only(top: 5),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF10232A),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFF24434A)),
+                  ),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: searchResults.length,
+                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    itemBuilder: (context, index) {
+                      final place = searchResults[index];
+                      return ListTile(
+                        dense: true,
+                        leading: const Icon(
+                          Icons.location_on_outlined,
+                          color: Color(0xFF55E0C1),
+                        ),
+                        title: Text(place.label),
+                        onTap: () => onDestinationSelected(place),
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
         Expanded(child: _MapPreview(plan: plan)),
         Container(
           width: double.infinity,
@@ -121,6 +381,27 @@ class _RouteBody extends StatelessWidget {
                         backgroundColor: Color(0xFF233D3C),
                         labelStyle: TextStyle(color: Color(0xFF55E0C1)),
                       ),
+                    const SizedBox(width: 6),
+                    Chip(
+                      label: Text(
+                        nightGrid?.available == true
+                            ? 'NIGHT DATA'
+                            : 'CONSERVATIVE NIGHT',
+                        style: const TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      visualDensity: VisualDensity.compact,
+                      backgroundColor: nightGrid?.available == true
+                          ? const Color(0xFF233D3C)
+                          : const Color(0xFF3E3021),
+                      labelStyle: TextStyle(
+                        color: nightGrid?.available == true
+                            ? const Color(0xFF55E0C1)
+                            : const Color(0xFFF5A623),
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 7),
@@ -131,6 +412,37 @@ class _RouteBody extends StatelessWidget {
                     height: 1.35,
                   ),
                 ),
+                if (assistantMessage != null) ...<Widget>[
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(11),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0B1B2E),
+                      borderRadius: BorderRadius.circular(13),
+                      border: Border.all(color: const Color(0xFF24434A)),
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        const Icon(
+                          Icons.auto_awesome,
+                          color: Color(0xFF55E0C1),
+                          size: 18,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            assistantMessage!,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              height: 1.3,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 Row(
                   children: <Widget>[
@@ -155,6 +467,20 @@ class _RouteBody extends StatelessWidget {
                         style: FilledButton.styleFrom(
                           backgroundColor: const Color(0xFF178C78),
                         ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    IconButton.filled(
+                      onPressed: assistantBusy ? null : onVoicePressed,
+                      tooltip: isListening ? 'Stop listening' : 'Ask JARVIS',
+                      icon: Icon(
+                        isListening ? Icons.stop_rounded : Icons.mic_rounded,
+                      ),
+                      style: IconButton.styleFrom(
+                        backgroundColor: isListening
+                            ? const Color(0xFFF5A623)
+                            : const Color(0xFF245D75),
+                        foregroundColor: Colors.white,
                       ),
                     ),
                   ],

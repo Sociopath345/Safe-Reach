@@ -59,3 +59,25 @@ flutter run -d android `
 ```
 
 The endpoint receives `origin`, `destination`, and `mode: WALK`; it returns `routes` with `id`, `distanceMeters`, `durationSeconds`, `quality`, `message`, and a `polyline` array of `{lat, lng}` points. If the endpoint is absent or unavailable, the app shows the Yangon pilot preview and labels it as fallback guidance.
+
+## Optional pilot backend
+
+The `backend/` folder contains a small Node backend that keeps Geoapify and Sargalay keys off the device. Run it with Node 20+:
+
+```powershell
+cd backend
+$env:GEOAPIFY_API_KEY = 'your-geoapify-key'
+$env:SARGALAY_API_KEY = 'your-sargalay-key'
+npm start
+```
+
+Then run Flutter with:
+
+```powershell
+flutter run -d android `
+  --dart-define=SAFEREACH_SEARCH_ENDPOINT=http://10.0.2.2:8787/search `
+  --dart-define=SAFEREACH_ROUTE_ENDPOINT=http://10.0.2.2:8787/route `
+  --dart-define=SAFEREACH_NIGHT_ENDPOINT=http://10.0.2.2:8787/night
+```
+
+The backend returns conservative night status until a generated `backend/data/yangon_night_grid.json` is present. Build that file from an approved, preprocessed Yangon grid with `npm run build:night-grid -- path/to/yangon-grid.json`; do not commit raw credentials or unverified lighting claims.

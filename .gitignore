@@ -46,3 +46,7 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# SafeReach backend secrets and generated night-light data
+backend/.env*
+backend/data/yangon_night_grid.json

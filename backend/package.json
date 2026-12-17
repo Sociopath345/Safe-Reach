@@ -1,0 +1,9 @@
+{
+  "name": "safereach-pilot-backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "build:night-grid": "node scripts/build_night_grid.mjs"
+  }
+}
