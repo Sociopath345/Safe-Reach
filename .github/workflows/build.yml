@@ -40,8 +40,26 @@ jobs:
         with:
           channel: stable
           cache: true
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
       - run: flutter pub get
-      - run: flutter build apk --release
+      - name: Build Android APK with retry
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            flutter build apk --release && exit 0
+            if [ "$attempt" -lt 3 ]; then
+              sleep 30
+            fi
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: safereach-android-apk
