@@ -142,17 +142,18 @@ class _JarvisScreenState extends State<JarvisScreen> {
       }
     } catch (_) {
       if (mounted) {
+        final offline = _offlineReply(text);
         setState(() {
           _messages.add(
             _ChatMessage(
-              text: widget.isMyanmar
-                  ? 'အခုအချိန်မှာ assistant မရနိုင်သေးပါ။ အန္တရာယ်ရှိပါက SOS ကို သုံးပါ။'
-                  : 'I cannot reach the assistant right now. Use SOS if you are in immediate danger.',
+              text: offline.text,
               fromUser: false,
+              response: offline,
             ),
           );
           _busy = false;
         });
+        await _tts.speak(offline.spokenText);
       }
     }
   }
