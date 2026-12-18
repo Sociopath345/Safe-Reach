@@ -362,7 +362,11 @@ class SosOrchestrator extends ChangeNotifier {
     notifyListeners();
 
     final results = await Future.wait<dynamic>(<Future<dynamic>>[
-      _sosService.getLocationWithFallback(useDemoCoords: _useDemoCoords),
+      _sosService.getLocationWithFallback(
+        // Offline/demo mode still needs a deterministic coordinate so the
+        // SOS preview can include its nearest bundled landmark.
+        useDemoCoords: _useDemoCoords || _simulateNoData,
+      ),
       _sosService.getBatteryLevel(),
     ]);
     if (currentSession != _sessionId) return;
