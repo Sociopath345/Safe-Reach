@@ -100,17 +100,17 @@ class _JarvisScreenState extends State<JarvisScreen> {
       _busy = true;
     });
     if (_service == null) {
+      final offline = _offlineReply(text);
       setState(() {
         _messages.add(
           _ChatMessage(
-            text: widget.isMyanmar
-                ? 'Assistant endpoint ချိတ်ဆက်ထားခြင်းမရှိသေးပါ။ အရေးပေါ်အတွက် SOS ကို သုံးပါ။'
-                : 'The assistant endpoint is not connected yet. Use SOS if you are in immediate danger.',
+            text: offline.text,
             fromUser: false,
           ),
         );
         _busy = false;
       });
+      await _tts.speak(offline.spokenText);
       return;
     }
     try {
@@ -155,6 +155,29 @@ class _JarvisScreenState extends State<JarvisScreen> {
         });
       }
     }
+  }
+
+  AssistantResponse _offlineReply(String question) {
+    final lower = question.toLowerCase();
+    final text = lower.contains('follow') || lower.contains('နောက်')
+        ? (widget.isMyanmar
+              ? 'လူများပြီး ဝန်ထမ်းရှိသောနေရာသို့ ဝင်ပါ။ အိမ်ကို မပြန်သေးဘဲ ယုံကြည်ရသူကို ဖုန်းခေါ်ပါ။ အန္တရာယ်ချက်ချင်းရှိရင် SOS သုံးပါ။'
+              : 'Move into a busy, staffed place. Do not go home yet—call someone you trust. Use SOS if the danger feels immediate.')
+        : lower.contains('route') || lower.contains('လမ်း')
+        ? (widget.isMyanmar
+              ? 'ဒီလမ်းကြောင်းက pilot preview ပါ။ လူမြင်သာပြီး ဝန်ထမ်းရှိတဲ့ safe point ကို ဦးစားပေးပါ။'
+              : 'This is a pilot route preview. Prefer the visible, staffed safe point and treat the route as guidance, not a guarantee.')
+        : (widget.isMyanmar
+              ? 'လူမြင်သာပြီး ဝန်ထမ်းရှိသောနေရာသို့ ရွှေ့ပါ။ ယုံကြည်ရသူကို အသိပေးပြီး အန္တရာယ်ချက်ချင်းရှိပါက SOS သုံးပါ။'
+              : 'Move somewhere visible and staffed, tell someone you trust, and use SOS if you are in immediate danger.');
+    return AssistantResponse(
+      text: text,
+      spokenText: text,
+      citations: const <String>['SafeReach demo guidance'],
+      suggestedAction: 'open_safe_point',
+      confidence: 'limited',
+      limitation: 'Offline demo guidance',
+    );
   }
 
   Future<void> _toggleMic() async {
