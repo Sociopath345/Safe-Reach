@@ -748,14 +748,17 @@ class _MapPreviewState extends State<_MapPreview> {
             ),
           ),
           layers: <Layer>[
-            if (!plan.isFallback)
-              PolylineLayer(
-                polylines: <Feature<LineString>>[
-                  Feature<LineString>(geometry: LineString.from(routePoints)),
-                ],
-                color: const .literal(Color(0xFF178C78)),
-                width: const .literal(6),
+            PolylineLayer(
+              polylines: <Feature<LineString>>[
+                Feature<LineString>(geometry: LineString.from(routePoints)),
+              ],
+              color: .literal(
+                plan.isFallback
+                    ? const Color(0xFFF5A623)
+                    : const Color(0xFF178C78),
               ),
+              width: const .literal(6),
+            ),
             CircleLayer(
               points: <Feature<Point>>[
                 Feature<Point>(geometry: Point(routePoints.first)),
