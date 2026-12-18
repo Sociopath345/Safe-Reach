@@ -36,6 +36,13 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
     }
+
+    // The current CI Android lint tool crashes inside webview_flutter's
+    // generated AndroidWebkitLibrary.g.kt. The app's Dart analysis and tests
+    // still run in CI; skip only the broken release lint task for this demo APK.
+    lint {
+        checkReleaseBuilds = false
+    }
 }
 
 kotlin {
