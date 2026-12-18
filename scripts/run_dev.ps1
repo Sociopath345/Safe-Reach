@@ -15,7 +15,7 @@ if (-not (Get-Command flutter -ErrorAction SilentlyContinue)) {
   throw 'Flutter is required and must be available on PATH.'
 }
 if (-not (Test-Path (Join-Path $root 'backend\.env'))) {
-  throw 'backend/.env is missing. Add your Geoapify and Sargalay keys first.'
+  throw 'backend/.env is missing. Add your Geoapify, Sargalay, and optional SMS provider settings first.'
 }
 
 $logPath = Join-Path $root 'backend\.runtime.log'
@@ -36,7 +36,8 @@ try {
     --dart-define=SAFEREACH_SEARCH_ENDPOINT="$base/search" `
     --dart-define=SAFEREACH_ROUTE_ENDPOINT="$base/route" `
     --dart-define=SAFEREACH_NIGHT_ENDPOINT="$base/night" `
-    --dart-define=SAFEREACH_ASSISTANT_ENDPOINT="$base/assistant"
+    --dart-define=SAFEREACH_ASSISTANT_ENDPOINT="$base/assistant" `
+    --dart-define=SAFEREACH_AUTH_ENDPOINT="$base"
 }
 finally {
   if ($backend -and -not $backend.HasExited) {

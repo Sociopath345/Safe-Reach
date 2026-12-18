@@ -90,7 +90,9 @@ class SosOrchestrator extends ChangeNotifier {
 
   SosMode _mode = SosMode.idle;
   bool _simulateNoData = false;
-  bool _useDemoCoords = true;
+  // Real GPS must be the safe default. Demo coordinates are opt-in from the
+  // Demo Controls sheet so an SOS can never silently report Singapore.
+  bool _useDemoCoords = false;
   bool _simulatePrimaryFailure = false;
   bool _simulateRouteDeviation = false;
   bool _isMyanmar = false;

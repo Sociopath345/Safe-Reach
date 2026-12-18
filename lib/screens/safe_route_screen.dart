@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
-import 'package:geolocator/geolocator.dart';
+import 'package:geolocator/geolocator.dart' as geo;
 import 'package:material_ui/material_ui.dart';
 import 'package:maplibre/maplibre.dart';
 import 'package:speech_to_text/speech_to_text.dart';
@@ -10,11 +11,20 @@ import '../services/assistant_service.dart';
 import '../services/place_search_service.dart';
 import '../services/night_safety_service.dart';
 import '../services/route_service.dart';
+import '../services/voice_preferences.dart';
+import '../widgets/language_pill.dart';
 
 class SafeRouteScreen extends StatefulWidget {
-  const SafeRouteScreen({super.key, required this.onSos});
+  const SafeRouteScreen({
+    super.key,
+    required this.onSos,
+    required this.isMyanmar,
+    required this.onToggleLanguage,
+  });
 
   final VoidCallback onSos;
+  final bool isMyanmar;
+  final VoidCallback onToggleLanguage;
 
   @override
   State<SafeRouteScreen> createState() => _SafeRouteScreenState();
@@ -35,7 +45,10 @@ class _SafeRouteScreenState extends State<SafeRouteScreen> {
   bool _isListening = false;
   bool _assistantBusy = false;
   String? _assistantMessage;
+  int _voiceGeneration = 0;
   bool _isFollowingRoute = false;
+  StreamSubscription<geo.Position>? _routePositionSubscription;
+  GeoPoint _origin = DemoRouteService.defaultOrigin;
   GeoPoint _destination = DemoRouteService.defaultDestination;
   RoutePlan? _plan;
   NightLightGrid? _nightGrid;
@@ -44,6 +57,7 @@ class _SafeRouteScreenState extends State<SafeRouteScreen> {
   @override
   void initState() {
     super.initState();
+    configureBritishFemaleVoice(_tts);
     _loadRoute();
     _loadNightGrid();
     _initializeSpeech();
@@ -53,6 +67,7 @@ class _SafeRouteScreenState extends State<SafeRouteScreen> {
   void dispose() {
     _searchDebounce?.cancel();
     _searchController.dispose();
+    _routePositionSubscription?.cancel();
     _speech.stop();
     _tts.stop();
     super.dispose();
@@ -77,6 +92,11 @@ class _SafeRouteScreenState extends State<SafeRouteScreen> {
       await _speech.stop();
       if (mounted) setState(() => _isListening = false);
       return;
+    }
+    if (_assistantBusy) {
+      _voiceGeneration++;
+      await _tts.stop();
+      if (mounted) setState(() => _assistantBusy = false);
     }
     if (!_speechReady) {
       if (mounted) {
@@ -107,6 +127,7 @@ class _SafeRouteScreenState extends State<SafeRouteScreen> {
   }
 
   Future<void> _askAssistant(String transcript) async {
+    final generation = ++_voiceGeneration;
     await _speech.stop();
     if (mounted) {
       setState(() {
@@ -126,14 +147,14 @@ class _SafeRouteScreenState extends State<SafeRouteScreen> {
     }
     try {
       final answer = await _assistantService.ask(
-        transcript: transcript,
-        plan: _plan,
+        AssistantRequest(transcript: transcript, plan: _plan),
       );
-      await _tts.speak(answer);
+      if (generation != _voiceGeneration || !mounted) return;
+      await _tts.speak(answer.spokenText);
       if (mounted) {
         setState(() {
           _assistantBusy = false;
-          _assistantMessage = answer;
+          _assistantMessage = answer.text;
         });
       }
     } catch (_) {
@@ -147,19 +168,63 @@ class _SafeRouteScreenState extends State<SafeRouteScreen> {
   }
 
   void _followSafestRoute() {
+    if (_plan == null) return;
+    _routePositionSubscription?.cancel();
     setState(() {
       _isFollowingRoute = true;
-      _assistantMessage = _plan?.isFallback == true
-          ? 'Preview following is active. Connect the live route backend for turn-by-turn guidance.'
+      _assistantMessage = _plan!.isFallback
+          ? 'Preview following is active. GPS deviation checks are enabled.'
           : 'Following the selected route. Keep SOS available if anything feels unsafe.';
     });
+    _routePositionSubscription =
+        geo.Geolocator.getPositionStream(
+          locationSettings: const geo.LocationSettings(
+            accuracy: geo.LocationAccuracy.high,
+            distanceFilter: 20,
+          ),
+        ).listen(
+          (position) {
+            final route = _plan?.primaryRoute;
+            if (route == null || !mounted) return;
+            final nearest = route.points
+                .map(
+                  (point) => geo.Geolocator.distanceBetween(
+                    position.latitude,
+                    position.longitude,
+                    point.latitude,
+                    point.longitude,
+                  ),
+                )
+                .reduce((a, b) => a < b ? a : b);
+            if (nearest > 120) {
+              setState(
+                () => _assistantMessage = 'You appear off route. Recalculating from your current location…',
+              );
+              _origin = GeoPoint(position.latitude, position.longitude);
+              _loadRoute();
+            }
+          },
+          onError: (_) {
+            if (mounted) {
+              setState(
+                () => _assistantMessage =
+                    'Live location tracking is unavailable; keep SOS ready.',
+              );
+            }
+          },
+        );
+  }
+
+  void _onOriginChanged(GeoPoint origin) {
+    _origin = origin;
+    _loadRoute();
   }
 
   Future<void> _loadRoute() async {
     final destination = _destination;
     try {
       final plan = await _routeService.walkingRoute(
-        origin: DemoRouteService.defaultOrigin,
+        origin: _origin,
         destination: destination,
       );
       if (mounted) setState(() => _plan = plan);
@@ -228,6 +293,10 @@ class _SafeRouteScreenState extends State<SafeRouteScreen> {
           style: TextStyle(fontWeight: FontWeight.w800),
         ),
         actions: <Widget>[
+          LanguagePill(
+            isMyanmar: widget.isMyanmar,
+            onToggle: widget.onToggleLanguage,
+          ),
           IconButton(
             tooltip: 'Send SOS',
             onPressed: widget.onSos,
@@ -252,6 +321,7 @@ class _SafeRouteScreenState extends State<SafeRouteScreen> {
               isSearching: _isSearching,
               onSearchChanged: _onSearchChanged,
               onDestinationSelected: _selectDestination,
+              onOriginChanged: _onOriginChanged,
               nightGrid: _nightGrid,
               isListening: _isListening,
               assistantBusy: _assistantBusy,
@@ -273,6 +343,7 @@ class _RouteBody extends StatelessWidget {
     required this.isSearching,
     required this.onSearchChanged,
     required this.onDestinationSelected,
+    required this.onOriginChanged,
     required this.nightGrid,
     required this.isListening,
     required this.assistantBusy,
@@ -289,6 +360,7 @@ class _RouteBody extends StatelessWidget {
   final bool isSearching;
   final ValueChanged<String> onSearchChanged;
   final ValueChanged<PlaceSearchResult> onDestinationSelected;
+  final ValueChanged<GeoPoint> onOriginChanged;
   final NightLightGrid? nightGrid;
   final bool isListening;
   final bool assistantBusy;
@@ -305,7 +377,11 @@ class _RouteBody extends StatelessWidget {
         Expanded(
           child: Stack(
             children: <Widget>[
-              _MapPreview(plan: plan),
+              _MapPreview(
+                plan: plan,
+                nightGrid: nightGrid,
+                onOriginChanged: onOriginChanged,
+              ),
               Positioned(
                 top: 12,
                 left: 14,
@@ -512,8 +588,12 @@ class _RouteBody extends StatelessWidget {
                     ),
                     const SizedBox(width: 10),
                     IconButton.filled(
-                      onPressed: assistantBusy ? null : onVoicePressed,
-                      tooltip: isListening ? 'Stop listening' : 'Ask JARVIS',
+                      onPressed: onVoicePressed,
+                      tooltip: isListening
+                          ? 'Stop listening'
+                          : assistantBusy
+                          ? 'Interrupt JARVIS'
+                          : 'Ask JARVIS',
                       icon: Icon(
                         isListening ? Icons.stop_rounded : Icons.mic_rounded,
                       ),
@@ -536,9 +616,15 @@ class _RouteBody extends StatelessWidget {
 }
 
 class _MapPreview extends StatefulWidget {
-  const _MapPreview({required this.plan});
+  const _MapPreview({
+    required this.plan,
+    required this.nightGrid,
+    required this.onOriginChanged,
+  });
 
   final RoutePlan plan;
+  final NightLightGrid? nightGrid;
+  final ValueChanged<GeoPoint> onOriginChanged;
 
   @override
   State<_MapPreview> createState() => _MapPreviewState();
@@ -549,6 +635,8 @@ class _MapPreviewState extends State<_MapPreview> {
       StreamController<UserLocation>.broadcast();
   bool _locating = false;
   String? _locationMessage;
+  Geographic? _userPosition;
+  MapController? _mapController;
 
   @override
   void dispose() {
@@ -563,30 +651,43 @@ class _MapPreviewState extends State<_MapPreview> {
       _locationMessage = null;
     });
     try {
-      if (!await Geolocator.isLocationServiceEnabled()) {
+      if (!await geo.Geolocator.isLocationServiceEnabled()) {
         throw Exception('Turn on location services to find you.');
       }
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
+      var permission = await geo.Geolocator.checkPermission();
+      if (permission == geo.LocationPermission.denied) {
+        permission = await geo.Geolocator.requestPermission();
       }
-      if (permission == LocationPermission.denied ||
-          permission == LocationPermission.deniedForever) {
+      if (permission == geo.LocationPermission.denied ||
+          permission == geo.LocationPermission.deniedForever) {
         throw Exception('Location permission is unavailable.');
       }
-      final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
+      final position = await geo.Geolocator.getCurrentPosition(
+        locationSettings: const geo.LocationSettings(
+          accuracy: geo.LocationAccuracy.high,
         ),
       );
+      final userPosition = Geographic(
+        lon: position.longitude,
+        lat: position.latitude,
+      );
+      if (mounted) {
+        setState(() => _userPosition = userPosition);
+      }
+      widget.onOriginChanged(GeoPoint(position.latitude, position.longitude));
       _locations.add(
         UserLocation(
-          position: Geographic(lon: position.longitude, lat: position.latitude),
+          position: userPosition,
           accuracy: position.accuracy,
           heading: position.heading,
           timestamp: position.timestamp,
         ),
       );
+      if (kIsWeb && _mapController != null) {
+        await _mapController!.animateCamera(
+          CameraUpdate.position(center: userPosition, zoom: 16),
+        );
+      }
     } catch (error) {
       if (mounted) {
         setState(
@@ -620,9 +721,24 @@ class _MapPreviewState extends State<_MapPreview> {
           ),
         )
         .toList(growable: false);
+    final nightPoints = widget.nightGrid?.available == true
+        ? widget.nightGrid!.cells
+              .map(
+                (cell) => Feature<Point>(
+                  geometry: Point(
+                    Geographic(
+                      lon: cell.center.longitude,
+                      lat: cell.center.latitude,
+                    ),
+                  ),
+                ),
+              )
+              .toList(growable: false)
+        : const <Feature<Point>>[];
     return Stack(
       children: <Widget>[
         MapLibreMap(
+          onMapCreated: (controller) => _mapController = controller,
           options: MapOptions(
             style: MapStyle.url('https://tiles.openfreemap.org/styles/liberty'),
             initCamera: CameraUpdate.points(
@@ -657,15 +773,32 @@ class _MapPreviewState extends State<_MapPreview> {
               strokeColor: const .literal(Colors.white),
               strokeWidth: const .literal(2),
             ),
+            if (nightPoints.isNotEmpty)
+              CircleLayer(
+                points: nightPoints,
+                color: const .literal(Color(0xFFF5A623)),
+                radius: const .literal(5),
+              ),
+            if (_userPosition != null)
+              CircleLayer(
+                points: <Feature<Point>>[
+                  Feature<Point>(geometry: Point(_userPosition!)),
+                ],
+                color: const .literal(Color(0xFF1D9BF0)),
+                radius: const .literal(9),
+                strokeColor: const .literal(Colors.white),
+                strokeWidth: const .literal(3),
+              ),
           ],
           children: <Widget>[
             SourceAttribution(alignment: Alignment.bottomRight),
             MapScalebar(alignment: Alignment.bottomLeft),
-            UserLocationLayer(
-              locations: _locations.stream,
-              tracking: UserLocationTracking.position,
-              trackingZoom: 16,
-            ),
+            if (!kIsWeb)
+              UserLocationLayer(
+                locations: _locations.stream,
+                tracking: UserLocationTracking.position,
+                trackingZoom: 16,
+              ),
           ],
         ),
         Positioned(

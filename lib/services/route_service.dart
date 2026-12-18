@@ -72,7 +72,24 @@ class RoutePlan {
   final bool isFallback;
   final String statusMessage;
 
-  WalkingRoute get primaryRoute => routes.first;
+  WalkingRoute get primaryRoute {
+    if (routes.length == 1 || safePoints.isEmpty) return routes.first;
+    int score(WalkingRoute route) {
+      var pointsNearSafePlaces = 0;
+      for (final safePoint in safePoints) {
+        final near = route.points.any(
+          (point) =>
+              (point.latitude - safePoint.location.latitude).abs() < 0.012 &&
+              (point.longitude - safePoint.location.longitude).abs() < 0.012,
+        );
+        if (near) pointsNearSafePlaces++;
+      }
+      // Safe-point coverage dominates; distance breaks ties conservatively.
+      return pointsNearSafePlaces * 1000000 - route.distanceMeters;
+    }
+
+    return routes.reduce((a, b) => score(a) >= score(b) ? a : b);
+  }
 }
 
 abstract interface class RouteService {
@@ -151,10 +168,25 @@ class BackendRouteService implements RouteService {
       routes: routes,
       origin: origin,
       destination: destination,
-      safePoints: const <SafePoint>[],
+      safePoints: _parseSafePoints(decoded['safePoints']),
       isFallback: false,
       statusMessage: 'Route supplied by SafeReach routing service.',
     );
+  }
+
+  List<SafePoint> _parseSafePoints(Object? raw) {
+    if (raw is! List) return const <SafePoint>[];
+    return raw.whereType<Map<String, dynamic>>().map((point) {
+      return SafePoint(
+        id: point['id']?.toString() ?? point['name'].toString(),
+        name: point['name']?.toString() ?? 'Verified safe point',
+        kind: point['kind']?.toString() ?? 'public',
+        location: GeoPoint(
+          (point['lat'] as num).toDouble(),
+          (point['lng'] as num).toDouble(),
+        ),
+      );
+    }).toList(growable: false);
   }
 
   WalkingRoute _parseRoute(

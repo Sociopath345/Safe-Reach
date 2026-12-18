@@ -41,7 +41,7 @@ flutter test
 ```
 # Yangon safer walking pilot
 
-The first map slice is available from the home screen’s **Find a safer walking route** action. It includes a Yangon walking preview, a conservative fallback route, and curated safe-point examples. SOS remains available from the route screen.
+The map tab supports Yangon destination search, live GPS origin updates, curated safe points, basic off-route recalculation, and a conservative fallback route. SOS remains available from every tab. The **A Yeik အရိပ်** tab is the offline-first safety guide library; **JARVIS** is the separate Sargalay-backed text and voice consultant.
 
 ## Maps and routing setup
 
@@ -79,6 +79,40 @@ flutter run -d android `
   --dart-define=SAFEREACH_ROUTE_ENDPOINT=http://10.0.2.2:8787/route `
   --dart-define=SAFEREACH_NIGHT_ENDPOINT=http://10.0.2.2:8787/night
 ```
+
+## Voice consultant and safety library
+
+The Library tab is offline-first and bundles bilingual guidance for rights, laws/reporting, and precautions. Entries show their jurisdiction, source, review date, and whether they are educational or still awaiting review. The content is educational, not legal advice.
+
+The JARVIS tab uses the backend `/assistant` endpoint. Keep `SARGALAY_API_KEY` in `backend/.env` or the server environment only; never add it to Flutter `--dart-define` values or commit it. The default model is Sargalay's low-latency Gemini Flash-Lite variant and the server caps responses at 96 tokens by default (maximum 160) to keep usage low:
+
+```powershell
+$env:SARGALAY_MODEL = 'google/gemini-2.5-flash-lite'
+$env:SARGALAY_MAX_TOKENS = '96'
+npm start
+```
+
+The assistant receives only the current route/safe-point facts and selected approved library entries. It returns short spoken text, citations, confidence, and limitations. SOS and the bundled library remain available when the assistant or network is unavailable.
+
+### Phone login and SMS OTP
+
+The app now starts with a phone-first Log in / Sign up screen. Configure `SAFEREACH_AUTH_ENDPOINT` through `scripts/run_dev.ps1` or a `--dart-define` to connect the Flutter client to the backend. OTP challenges expire after five minutes and are limited to five requests per phone in fifteen minutes.
+
+For the hackathon demo, the green `Enter hackathon demo` button enters the dashboard in one tap. The phone field and SMS OTP path remain visible to demonstrate the planned production integration without requiring a live SMS provider.
+
+For local development, the backend uses `SMS_PROVIDER=console` and prints the one-time code to the server log. For real SMS delivery, configure Twilio without placing credentials in Flutter:
+
+```powershell
+$env:SMS_PROVIDER = 'twilio'
+$env:TWILIO_ACCOUNT_SID = '...'
+$env:TWILIO_AUTH_TOKEN = '...'
+$env:TWILIO_FROM_NUMBER = '+1...'
+$env:OTP_SECRET = 'use-a-long-random-secret'
+```
+
+The backend endpoints are `POST /auth/request-otp` and `POST /auth/verify-otp`. OTPs are stored as HMAC digests, never as plaintext. The development code is never returned when Twilio delivery is enabled.
+
+The Library reader embeds curated YouTube resources with captions and fullscreen controls. Burmese/Myanmar-focused videos are preferred where available; the resource card keeps the publisher and topic metadata visible so a video is treated as supporting education, not as a substitute for emergency help or legal advice.
 
 The backend returns conservative night status until a generated `backend/data/yangon_night_grid.json` is present. Build that file from an approved, preprocessed Yangon grid with `npm run build:night-grid -- path/to/yangon-grid.json`; do not commit raw credentials or unverified lighting claims.
 

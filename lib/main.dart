@@ -4,9 +4,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'services/evidence_vault_service.dart';
+import 'services/auth_service.dart';
 import 'services/orchestrator.dart';
 import 'services/sos_service.dart';
 import 'screens/safe_route_screen.dart';
+import 'screens/safety_library_screen.dart';
+import 'screens/auth_screen.dart';
+import 'screens/jarvis_screen.dart';
 import 'widgets/fake_call_overlay.dart';
 import 'widgets/hold_button.dart';
 
@@ -20,13 +24,18 @@ void main() {
       systemNavigationBarIconBrightness: Brightness.light,
     ),
   );
-  runApp(const SafeReachApp());
+  runApp(const SafeReachApp(requireAuthentication: true));
 }
 
 class SafeReachApp extends StatelessWidget {
-  const SafeReachApp({super.key, this.orchestrator});
+  const SafeReachApp({
+    super.key,
+    this.orchestrator,
+    this.requireAuthentication = false,
+  });
 
   final SosOrchestrator? orchestrator;
+  final bool requireAuthentication;
 
   @override
   Widget build(BuildContext context) {
@@ -45,9 +54,32 @@ class SafeReachApp extends StatelessWidget {
           error: Color(0xFFF43F5E),
         ),
       ),
-      home: SafeReachHomeScreen(orchestrator: orchestrator),
+      home: requireAuthentication
+          ? AuthGate(orchestrator: orchestrator)
+          : SafeReachHomeScreen(orchestrator: orchestrator),
     );
   }
+}
+
+class AuthGate extends StatefulWidget {
+  const AuthGate({super.key, this.orchestrator, this.authService});
+  final SosOrchestrator? orchestrator;
+  final AuthService? authService;
+
+  @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  bool _authenticated = false;
+
+  @override
+  Widget build(BuildContext context) => _authenticated
+      ? SafeReachHomeScreen(orchestrator: widget.orchestrator)
+      : AuthScreen(
+          authService: widget.authService,
+          onAuthenticated: (_) => setState(() => _authenticated = true),
+        );
 }
 
 class SafeReachHomeScreen extends StatefulWidget {
@@ -1021,7 +1053,23 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
     return Scaffold(
       backgroundColor: _bgDeep,
       body: _selectedTabIndex == 1
-          ? SafeRouteScreen(onSos: _orchestrator.triggerSos)
+          ? SafeRouteScreen(
+              onSos: _orchestrator.triggerSos,
+              isMyanmar: _orchestrator.isMyanmar,
+              onToggleLanguage: _orchestrator.toggleLanguage,
+            )
+          : _selectedTabIndex == 2
+          ? JarvisScreen(
+              onSos: _orchestrator.triggerSos,
+              isMyanmar: _orchestrator.isMyanmar,
+            )
+          : _selectedTabIndex == 3
+          ? SafetyLibraryScreen(
+              onSos: _orchestrator.triggerSos,
+              isMyanmar: _orchestrator.isMyanmar,
+              onToggleLanguage: _orchestrator.toggleLanguage,
+              language: _orchestrator.isMyanmar ? 'my' : 'en',
+            )
           : Stack(
               children: <Widget>[
                 // Dynamic ambient atmospheric lighting
@@ -1222,6 +1270,16 @@ class _SafeReachHomeScreenState extends State<SafeReachHomeScreen> {
             icon: Icon(Icons.map_outlined),
             selectedIcon: Icon(Icons.map_rounded),
             label: 'Map',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.menu_book_outlined),
+            selectedIcon: Icon(Icons.menu_book_rounded),
+            label: 'A Yeik',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.auto_awesome_outlined),
+            selectedIcon: Icon(Icons.auto_awesome_rounded),
+            label: 'Library',
           ),
         ],
       ),
